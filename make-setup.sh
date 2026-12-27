@@ -13,5 +13,5 @@ tail -n +"$skip" "$0" | tar xz -C "$at"; "$at/install.sh" "$@"
 exit
 __FILES__
 END
-tar cz --owner=0 --group=0 --exclude=__pycache__ --exclude=ambience-player bin firefox icons mixer sounds install.sh uninstall.sh README.md >> "$out.new"
+tar cz --owner=0 --group=0 --exclude=__pycache__ --exclude=ambience-player bin browsers.sh extension firefox icons mixer sounds install.sh uninstall.sh README.md >> "$out.new"
 chmod 755 "$out.new"; mv "$out.new" "$out"; (cd dist && sha256sum YouTubePopout-Setup > YouTubePopout-Setup.sha256); ls -lh "$out"
