@@ -20,8 +20,11 @@ and `music-overlay pip` work as shortcuts too. The comment at the top of `bin/mu
 
 ## Sounds
 
-The recordings (69 MB) aren't in this repo yet; without them the list has white, pink and brown noise, plus your own files from
-`~/Music/Background sounds` (ogg, opus, mp3, flac, wav). `sounds/CREDITS.txt` names the authors and licences of the recordings.
+The recordings (69 MB) are in `sounds/library`, and `./install.sh` installs them. White, pink and brown noise are made by the
+player itself, and you can add your own files in `~/Music/Background sounds` (ogg, opus, mp3, flac, wav).
+
+The recordings come from radio aporee on archive.org and are public domain or [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+`sounds/CREDITS.txt` names the author, source, licence and edits for each one; keep it with the recordings if you share them.
 
 ## The other version
 
