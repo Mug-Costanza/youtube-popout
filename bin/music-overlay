@@ -3,7 +3,8 @@
 "music-overlay skip 10" or "skip -10" jumps that many seconds without showing anything;
 "music-overlay do PlayPause" (or Next, Previous, Faster, Slower, Captions) presses that button;
 "music-overlay tab" shows the browser tab that is playing; "music-overlay pip" opens or closes its picture-in-picture.
-Controls whatever is playing (YouTube in Firefox, for example) through MPRIS. Drag to move.
+Controls whatever is playing (YouTube in Firefox, Chrome or Brave, for example) through MPRIS. Drag to move.
+In Chrome, Brave and other Chromium browsers a small extension (the folder "extension") tells which video plays, and opens picture-in-picture, changes the video in its own tab, speed and captions; see "class Link".
 The sliders button opens sub, bass, mids, voices, treble, balance, reverb and lo-fi for everything that browser plays: its sound then goes through video-mixer.service,
 a PipeWire filter ("Video mixer"), and back to the normal route when all are at zero. "music-overlay mix" sends the saved values to that filter.
 Background sounds (rain, waves, a coffee shop...) are in ~/.local/share/music-overlay/sounds/ambience.py; they play while something else does, or always with "Play without music" on.
