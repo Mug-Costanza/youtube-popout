@@ -207,7 +207,7 @@ $('words').addEventListener('keydown', (e) => {
 // --- settings
 const NAMES = { show: 'Show or hide', playpause: 'Play or pause', back: 'Back 10 seconds', forward: 'Forward 10 seconds', previous: 'Previous', next: 'Next', faster: 'Faster', slower: 'Slower', captions: 'Captions', pip: 'Picture-in-picture', tab: 'Go to the browser tab' };
 const KEYS = { Super: 'Win' }; // what the keys are called here
-for (const [value, name] of [['both', 'After every video'], ['off', 'Never'], ['pip', 'Only with picture-in-picture'], ['plain', 'Only without it']]) {
+for (const [value, name] of [['both', 'Always'], ['pip', 'Only when I use picture-in-picture'], ['plain', "Only when I don't use picture-in-picture"], ['off', 'Never']]) {
   const b = Object.assign(document.createElement('button'), { className: 'chip', textContent: name });
   b.dataset.value = value;
   b.addEventListener('click', () => set({ after: value }));
