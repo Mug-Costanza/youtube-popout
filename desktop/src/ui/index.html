@@ -9,7 +9,7 @@
 <main id="screen">
   <p id="caption"></p>
   <div id="ideas" class="videos" hidden></div>
-  <button class="small" id="away" data-do="dismiss" data-icon-name="close" title="Dismiss" hidden></button>
+  <button class="small" id="away" data-do="dismiss" data-icon-name="close" title="Hide these suggestions" hidden></button>
 </main>
 <section id="controls" aria-label="Player">
   <div class="row"><strong id="title">Nothing is playing</strong>
@@ -32,7 +32,7 @@
     <button class="small" data-do="close" data-icon-name="close" title="Hide"></button></div>
 </section>
 <section id="panels">
-  <div id="after-panel" hidden><div id="after-ideas" class="videos"></div><p class="middle"><button class="chip" data-do="dismiss">Dismiss</button></p></div>
+  <div id="after-panel" hidden><div id="after-ideas" class="videos"></div><p class="middle"><button class="chip" data-do="dismiss">Hide these suggestions</button></p></div>
   <form id="search-panel" hidden>
     <div class="row"><input id="words" type="search" placeholder="Search YouTube or paste a link" aria-label="Search YouTube" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hints"><button type="button" class="chip" id="page" hidden>More</button></div>
     <div id="hints" role="listbox" aria-label="Search suggestions" hidden></div>
@@ -52,7 +52,7 @@
     <p class="dim">In Firefox: type <b>about:debugging</b>, click <b>This Firefox</b>, <b>Load Temporary Add-on</b> and pick <b>manifest.json</b> in the folder <b>extension for Firefox</b>, which <b>Show the folder</b> leads to. Firefox forgets it when it closes.</p>
   </div>
   <div id="more-panel" hidden>
-    <h2>Suggest four more videos when one ends</h2>
+    <h2>When a video ends, show 4 suggested videos</h2>
     <div class="chips" id="after"></div>
     <label><input type="checkbox" id="inside"> Keep the picture inside this window</label>
     <label><input type="checkbox" id="onTop"> Always on top</label>
