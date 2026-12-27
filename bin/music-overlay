@@ -3,7 +3,8 @@
 "music-overlay skip 10" or "skip -10" jumps that many seconds without showing anything;
 "music-overlay do PlayPause" (or Next, Previous, Faster, Slower, Captions) presses that button;
 "music-overlay tab" shows the browser tab that is playing; "music-overlay pip" opens or closes its picture-in-picture.
-Controls whatever is playing (YouTube in Firefox, for example) through MPRIS. Drag to move.
+Controls whatever is playing (YouTube in Firefox, Chrome or Brave, for example) through MPRIS. Drag to move.
+In Chrome, Brave and other Chromium browsers a small extension (the folder "extension") tells which video plays, and opens picture-in-picture, changes the video in its own tab, speed and captions; see "class Link".
 The sliders button opens sub, bass, mids, voices, treble, balance, reverb and lo-fi for everything that browser plays: its sound then goes through video-mixer.service,
 a PipeWire filter ("Video mixer"), and back to the normal route when all are at zero. "music-overlay mix" sends the saved values to that filter.
 Background sounds (rain, waves, a coffee shop...) are in ~/.local/share/music-overlay/sounds/ambience.py; they play while something else does, or always with "Play without music" on.
@@ -369,7 +370,7 @@ class Link:
             cls.open[pid] = known = cls(pid, s)
         known.ready.wait(.5); return known
     def __init__(self, pid, line):
-        self.pid = pid; self.line = line; self.state = None; self.ready = threading.Event(); self.count = 0; self.waiting = {}; self.lock = threading.Lock(); line.settimeout(None); threading.Thread(target=self.listen, daemon=True).start()
+        self.pid = pid; self.line = line; self.state = None; self.ready = threading.Event(); self.count = 0; self.waiting = {}; self.lock = threading.Lock(); self.one = threading.Lock(); self.pressed = 0; line.settimeout(None); threading.Thread(target=self.listen, daemon=True).start()
     def listen(self):
         rest = b""
         while True:
@@ -400,15 +401,22 @@ class Link:
         with self.lock: self.count += 1; n = self.count; e, answer = self.waiting[n] = threading.Event(), []
         try: self.line.sendall(json.dumps({**m, "n": n}).encode() + b"\n"); e.wait(most)
         except (OSError, AttributeError): pass
-        self.waiting.pop(n, None); return answer[0] if answer else "failed"
+        self.waiting.pop(n, None)
+        with self.one: return answer[0] if answer else "failed"            # a window that was minimized is so again
     def key(self, title):
         """The page asks for one real key press. The window that shows it gets one; the keyboard stays where you are. If the keyboard was in the address bar there, Ctrl+F6 puts it into the page first."""
-        now = time.monotonic(); again = now - getattr(self, "pressed", 0) < 1; self.pressed = now
-        for w in windows(self.pid)[0]:
-            if flat(title)[:60] not in flat(name_of(w)): continue
-            with Attentive(w):
-                if again: key_to(w, CTRL, 0xffc3); time.sleep(.05)
-                key_to(w, 0, 0x71)
+        if not self.one.acquire(blocking=False): return                    # still busy with the last one
+        try:
+            now = time.monotonic(); again = now - self.pressed < 1.5; self.pressed = now
+            for w in windows(self.pid)[0]:
+                if flat(title)[:60] not in flat(name_of(w)): continue
+                def press():
+                    with Attentive(w):
+                        if again: key_to(w, CTRL, 0xffc3); time.sleep(.05)
+                        key_to(w, 0, 0x71)
+                if "_NET_WM_STATE_HIDDEN" not in run("xprop", "-id", hex(w), "_NET_WM_STATE"): press(); continue
+                with Behind(self.pid) as stay: run("wmctrl", "-ia", hex(w)); wait(lambda: active() == w, 1); stay.back(); press(); time.sleep(.5)      # a minimized window hears no keys
+        finally: self.one.release()
 def flat(t): return " ".join(t.split())
 def name_of(w): return run("xprop", "-id", hex(w), "-f", "_NET_WM_NAME", "8u", " $0", "_NET_WM_NAME").replace('\\"', '"')
 def title_of(bus, name): return bus.call_sync(name, PATH, "org.freedesktop.DBus.Properties", "Get", GLib.Variant("(ss)", (PLAYER, "Metadata")), None, 0, 600, None).unpack()[0].get("xesam:title", "")
@@ -748,6 +756,7 @@ class Overlay(Gtk.Application):
         self.play = btn("pause", lambda *_: self.call("PlayPause"), 28); self.faces = {k: icon(k, 28) for k in ("play", "pause")}
         self.back = btn("back", lambda *_: self.jump(-10)); self.back.set_tooltip_text("Back 10 seconds")
         self.prev = btn("prev", lambda *_: press(self.bus, "Previous", self.name))
+        self.tip = Gtk.Label(name="small", xalign=0, wrap=True, max_width_chars=40, margin_start=14, margin_end=14, margin_bottom=12, no_show_all=True); frame.pack_start(self.tip, False, False, 0)
         self.build_speeds(frame); self.build_find(frame); self.build_mixer(frame); self.build_after(frame); self.build_keys(frame)
         for b, part in ((self.finder, self.find), (self.eq, self.panel), (self.pip, self.video), (self.nexts, self.after_box), (self.keyer, self.keys_box)): part.connect("notify::visible", lambda p, _, b=b: lit(b, p.get_visible()))    # lit while its part is open, however it closes
         self.grid = Gtk.Grid(column_homogeneous=True, column_spacing=4, row_spacing=2, margin_start=8, margin_end=8, margin_bottom=16, no_show_all=True); frame.pack_start(self.grid, False, False, 0)
@@ -768,7 +777,7 @@ class Overlay(Gtk.Application):
         threading.Thread(target=work, daemon=True).start()
 
     # --- Chromium browsers: what the extension says. "page" is its connection while it is about the video shown here
-    def advise(self, text): self.artist.set_text(text); self.artist.set_tooltip_text(text); self.noted = 16; self.touch(); return False      # for eight seconds
+    def advise(self, text): self.tip.set_text(text); self.open_panel(self.tip, True); self.noted = 20; return False      # for ten seconds
     def now(self): s = self.page and self.page.state; return s if s and s["id"] == video_id(self.meta.get("xesam:url", "")) else None
     def heard_page(self):
         s = self.now(); words = s["caption"] if s and s["captions"] else ""
@@ -1343,8 +1352,9 @@ class Overlay(Gtk.Application):
         m = self.meta = p.get("Metadata", {})
         for b in (self.tab, self.pip): b.set_sensitive(bool(web))
         for b in (self.speed, self.cc): b.set_sensitive(bool(web and video_id(m.get("xesam:url", ""))))
-        s = self.now(); self.heard_page(); lit(self.cc, bool(s and s["captions"])); s and self.cc.set_sensitive(s["captions"] is not None); self.noted -= self.noted > 0
-        self.title.set_text(m.get("xesam:title") or "Unknown"); self.noted or (self.artist.set_text(", ".join(m.get("xesam:artist") or []).replace(" - Topic", "")), self.artist.set_tooltip_text(None)); self.cover(m.get("mpris:artUrl"))
+        s = self.now(); self.heard_page(); lit(self.cc, bool(s and s["captions"])); s and self.cc.set_sensitive(s["captions"] is not None)
+        if self.noted: self.noted -= 1; self.noted or self.open_panel(self.tip, False)
+        self.title.set_text(m.get("xesam:title") or "Unknown"); self.artist.set_text(", ".join(m.get("xesam:artist") or []).replace(" - Topic", "")); self.cover(m.get("mpris:artUrl"))
         length, pos = m.get("mpris:length", 0), p.get("Position", 0)
         self.play.set_sensitive(True); self.prev.set_sensitive(bool(p.get("CanGoPrevious") or length and p.get("CanSeek"))); self.next.set_sensitive(bool(p.get("CanGoNext") or s and s["canNext"])); [b.set_sensitive(bool(length and p.get("CanSeek"))) for b in (self.bar, self.back, self.fwd)]
         self.play.get_image().set_from_pixbuf(self.faces["pause" if p.get("PlaybackStatus") == "Playing" else "play"])
