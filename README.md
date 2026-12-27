@@ -5,7 +5,7 @@ A small always-on-top player that floats over everything and controls the video 
 - Play, pause, skip, volume, and a YouTube search, with suggestions as you type, that replaces the current video
 - Firefox's picture-in-picture video sits inside the pop-out; move and resize them as one
 - Suggested videos when one ends
-- Mixer: bass, mids, voices, treble, balance, reverb, lo-fi
+- Mixer: sub, bass, mids, voices, treble, balance, reverb, lo-fi
 - Two background sounds at once (rain, ocean, coffee shop, white noise...), with or without music
 - Dims, shifts and hides itself to protect OLED screens
 
