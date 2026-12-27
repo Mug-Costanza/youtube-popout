@@ -1,0 +1,53 @@
+# YouTube Pop-out for Windows
+
+A small always-on-top window that controls the YouTube video playing in your own browser: Chrome, Brave or Edge, and Firefox with a limit (see below). For 64-bit Windows 10 and 11.
+
+- Play, pause, skip, seek, volume, speed and captions
+- A YouTube search with suggestions as you type; the video you pick replaces the current one in the same tab
+- The browser's picture-in-picture sits inside the window; move and resize them as one
+- Four suggested videos when one ends: always, only with or only without picture-in-picture, or never
+- Two background sounds at once, with or without a video
+- Shortcuts that work in any program, a tray icon, burn-in protection for OLED screens
+
+What the Linux version has and this one doesn't: the sound mixer (bass, voices, reverb...).
+
+## Install
+
+1. Open `YouTube-Pop-out-…-windows-setup.exe`, or the `portable` file to use it without installing. The files aren't signed by a company, so Windows may say **Windows protected your PC**: click **More info**, then **Run anyway**.
+2. The window shows the steps for the browser. They are needed once in each browser:
+   1. Open `chrome://extensions` (Brave: `brave://extensions`, Edge: `edge://extensions`).
+   2. Switch on **Developer mode**.
+   3. In the pop-out, click **Copy the address**. In the browser click **Load unpacked**, paste the address into the bar at the top, press Enter and click **Select Folder**.
+   4. Play a video on YouTube. Reload its tab if it was open already.
+
+The browser may remind you about "developer mode extensions" when it starts; keep the extension switched on. Don't delete the folder: the browser reads the extension from there. A newer version of the app updates it, and the browser takes it over when it restarts.
+
+**Firefox** only keeps extensions signed by Mozilla. Until this one is, load it again after each start: `about:debugging`, **This Firefox**, **Load Temporary Add-on**, and pick `manifest.json` in that folder. Firefox doesn't let extensions open picture-in-picture: use the button on the video.
+
+## Use
+
+- × hides the window and puts the picture back into its tab. The tray icon shows it again; its menu has **Quit**.
+- Drag the window by the picture or any empty place, and any edge or corner to resize it. A click on the picture does nothing.
+- Picture-in-picture needs one key press in the YouTube page, which the pop-out does for you. If the browser doesn't accept that, its window comes forward for a moment.
+- If the picture doesn't fit well, switch off **Keep the picture inside this window** in the settings; it is then the browser's own window again.
+- Keys in the window: Space or K, J, L, arrows, M, C, Shift+P, Shift+N, Shift+, and Shift+. as on YouTube; / searches.
+- From other programs: `"YouTube Pop-out.exe" skip 10`, `skip -10`, `do playpause` (or `next`, `previous`, `faster`, `slower`, `captions`, `pip`, `tab`, `mute`, `show`).
+
+**Remove:** uninstall it in Windows' settings and remove the extension in the browser. Settings stay in `%APPDATA%\YouTube Pop-out`; the portable version leaves that folder and its entries for the browsers (`NativeMessagingHosts\io.github.mug_costanza.youtube_popout` under `HKEY_CURRENT_USER\Software\…`).
+
+## How it works
+
+The browser starts `popout-helper.exe` for the extension (native messaging), and that opens the app's named pipe. The app lets it in only with a secret from a file that only your user can read, and only for this extension. No network port is opened. The app registers the helper under `HKEY_CURRENT_USER` at every start, without administrator rights. A second copy of the helper keeps the browser's picture-in-picture window behind the gap in the app's window; it doesn't read what any window shows.
+
+Search and suggestions read YouTube's public pages without your account. While you type a search, the typed words go to YouTube.
+
+## Development
+
+Needs Node 22 or newer, and for the helper clang and binutils.
+
+    npm ci
+    npm test
+    npm run test:e2e     # Linux: the app with a real browser on a hidden screen; needs Xephyr, metacity, wmctrl, python3
+    npm run build        # the setup file and the portable program, into dist/
+
+`native/helper.c` is the helper, `src/main` the app, `src/ui` its window, `../extension` the browser extension with a description of its messages.

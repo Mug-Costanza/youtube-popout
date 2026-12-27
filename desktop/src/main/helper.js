@@ -9,6 +9,7 @@ export class Helper extends EventEmitter {
   picture = null;
   #p = null;
   #gap = '';
+  #top = 'top 1';
   #ended = false;
 
   start(program, handle) {
@@ -26,6 +27,7 @@ export class Helper extends EventEmitter {
       };
       p.on('error', (e) => { console.error('helper:', e.message); over(); });
       p.on('exit', over);
+      this.#say(this.#top);
       if (this.#gap) this.#say(this.#gap);
     };
     go();
@@ -39,6 +41,8 @@ export class Helper extends EventEmitter {
     this.#gap = line;
     this.#say(line);
   }
+  /** Whether the window stays above others. */
+  top(on) { this.#top = `top ${on ? 1 : 0}`; this.#say(this.#top); }
   key(title, real) {
     const units = Buffer.from(title.slice(0, 300), 'utf16le').swap16();
     this.#say(`key ${real ? 1 : 0} ${units.toString('hex')}`);

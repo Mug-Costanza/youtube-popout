@@ -15,7 +15,7 @@ const KINDS = {
   none: () => ({}),
   state(m) {
     if (!ID.test(m.id) || typeof m.id !== 'string') return null;
-    const s = { id: m.id, title: text(m.title), channel: text(m.channel), captions: typeof m.captions === 'boolean' ? m.captions : null };
+    const s = { id: m.id, title: text(m.title), channel: text(m.channel), caption: text(m.caption), captions: typeof m.captions === 'boolean' ? m.captions : null };
     for (const k of ['playing', 'ended', 'live', 'ad', 'muted', 'pip', 'canNext', 'canPrevious']) s[k] = m[k] === true;
     return { ...s, time: number(m.time, 0, 1e7, 0), duration: number(m.duration, 0, 1e7, 0), rate: number(m.rate, 0.05, 16, 1), volume: number(m.volume, 0, 1, 1) };
   },

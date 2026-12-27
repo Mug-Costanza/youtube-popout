@@ -9,12 +9,12 @@ import * as browsers from '../../src/main/browsers.js';
 import { Link } from '../../src/main/link.js';
 import { CHROMIUM, FIREFOX, HOST, MOST, pack, read, unpacker } from '../../src/main/messages.js';
 
-const state = { type: 'state', tab: 3, id: 'aqz-KE-bpKQ', title: 'T', channel: 'C', playing: true, ended: false, live: false, ad: false, muted: false, pip: true, canNext: true, canPrevious: false, time: 5, duration: 60, rate: 1.5, volume: 0.5, captions: null };
+const state = { type: 'state', tab: 3, id: 'aqz-KE-bpKQ', title: 'T', channel: 'C', playing: true, ended: false, live: false, ad: false, muted: false, pip: true, canNext: true, canPrevious: false, time: 5, duration: 60, rate: 1.5, volume: 0.5, captions: null, caption: 'Hello' };
 const bytes = (m) => Buffer.from(JSON.stringify(m));
 
 test('messages of the extension are checked', () => {
   const is = read(bytes({ ...state, extra: 1 }));
-  assert.equal(is.rate, 1.5);
+  assert.deepEqual([is.rate, is.caption], [1.5, 'Hello']);
   assert.equal('extra' in is || 'tab' in is, false);
   for (const bad of ['x', '[]', 'null', '{"type":"toString"}', '{"type":"exec"}', JSON.stringify({ ...state, id: '../../../etc' }), JSON.stringify({ ...state, id: ['aqz-KE-bpKQ'] }), '{"type":"hello","version":2}', '{"type":"key"}', '{"type":"done","n":-1}']) assert.equal(read(Buffer.from(bad)), null, bad);
   const odd = read(bytes({ ...state, title: 'x'.repeat(999), time: 'late', volume: 7, rate: null, playing: 'yes' }));

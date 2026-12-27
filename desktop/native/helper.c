@@ -132,6 +132,7 @@ static void bridge(const u8 *origin, u32 originlength) {
 static HANDLE mine, picture;
 static int guessed; // the picture was not found by its title
 static RECT before; // where the picture was when it was found
+static int ontop; // the app's window is to stay above others. Some programs in full-screen mode take that away, so it is looked after
 static int inside, gap[4]; // gap: x, y, width, height within the app's window, at 96 dots per inch
 static volatile int asked[4];
 static RECT shown; // where it was put last
@@ -192,6 +193,10 @@ static HANDLE below(HANDLE w) { // the next one in the order that can be seen
   while ((w = GetWindow(w, 2)) && !IsWindowVisible(w));
   return w;
 }
+static void rise(void) { // or no longer, if that was just switched off
+  int is = (GetWindowLongPtrW(mine, -20) & TOPMOST) != 0;
+  if (is != ontop) SetWindowPos(mine, (HANDLE)(i64)(ontop ? -1 : -2), 0, 0, 0, 0, 0x4000 | 0x0010 | 0x0200 | 1 | 2);
+}
 static void place(int again) {
   RECT r;
   if (!picture || !inside || gap[2] < 1 || !IsWindowVisible(mine) || IsIconic(mine) || !GetWindowRect(mine, &r)) return;
@@ -224,6 +229,7 @@ static void look(void) {
     RECT is;
     if (GetWindowRect(picture, &is) && (is.left != shown.left || is.top != shown.top || is.right != shown.right || is.bottom != shown.bottom)) place(1);
   }
+  rise();
   place(0);
 }
 static void changed(HANDLE hook, u32 event, HANDLE w, int object, int child, u32 thread, u32 time) {
@@ -256,13 +262,15 @@ static void press(int real) {
   HANDLE w = sure;
   if (!w) { say("key", 0, real, 0); return; }
   if (IsIconic(w)) { say("key", w, real, 0); return; } // it would have to be restored; the user does that
-  if (!real) {
+  HANDLE was = GetForegroundWindow();
+  if (!real) { // a browser passes keys on to its page only while it believes that its window is the active one, so it is told that, and then the truth again
+    if (was != w) PostMessageW(w, 0x0006, 1, 0);
     PostMessageW(w, 0x100, 'Q', 0x00100001);
     PostMessageW(w, 0x101, 'Q', (i64)0xC0100001);
+    if (was != w) { Sleep(100); if (GetForegroundWindow() != w) PostMessageW(w, 0x0006, 0, 0); }
     say("key", w, 0, 1);
     return;
   }
-  HANDLE was = GetForegroundWindow();
   if (was != w) {
     type(0xE8, 0); // a key that means nothing: Windows lets only the program that had the last input bring a window forward
     SetForegroundWindow(w);
@@ -275,7 +283,7 @@ static void press(int real) {
   say("key", w, 1, there);
 }
 static u32 number(const char **at) { u32 x = 0; while (**at == ' ') (*at)++; while (**at >= '0' && **at <= '9' && x < 100000) x = x * 10 + (u32)(*(*at)++ - '0'); return x; }
-static u32 orders(void *unused) { // lines: in X Y WIDTH HEIGHT | out | key 0 or 1, the title as groups of four hexadecimal digits
+static u32 orders(void *unused) { // lines: in X Y WIDTH HEIGHT | out | top 0 or 1 | key 0 or 1, the title as groups of four hexadecimal digits
   (void)unused;
   static char line[1400]; u32 k = 0;
   static u16 given[320];
@@ -286,6 +294,7 @@ static u32 orders(void *unused) { // lines: in X Y WIDTH HEIGHT | out | key 0 or
     while (*at > ' ') at++;
     if (line[0] == 'i') { for (int i = 0; i < 4; i++) asked[i] = (int)number(&at); PostThreadMessageW(mainthread, ORDER, 1, 0); }
     if (line[0] == 'o') PostThreadMessageW(mainthread, ORDER, 2, 0);
+    if (line[0] == 't') PostThreadMessageW(mainthread, ORDER, 4, number(&at) != 0);
     if (line[0] == 'k') {
       u32 real = number(&at), n = 0;
       while (*at == ' ') at++;
@@ -315,6 +324,7 @@ static void follow(HANDLE window) {
     if (m.message == ORDER && m.w == 1) { inside = 1; for (int i = 0; i < 4; i++) gap[i] = asked[i]; }
     if (m.message == ORDER && m.w == 2) { let_go(); inside = 0; }
     if (m.message == ORDER && m.w == 3) { AcquireSRWLockExclusive(&lock); press((int)m.l); ReleaseSRWLockExclusive(&lock); }
+    if (m.message == ORDER && m.w == 4) ontop = m.l != 0;
     if (m.message == ORDER || m.message == 0x113) look(); else DispatchMessageW(&m);
   }
   let_go();
