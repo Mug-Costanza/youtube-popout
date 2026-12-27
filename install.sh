@@ -15,4 +15,5 @@ install -m 755 bin/music-overlay ~/.local/bin/music-overlay
 sed "s#@HOME@#$HOME#g" mixer/video-mixer.conf.in > ~/.config/pipewire/video-mixer.conf
 cp mixer/video-mixer.service ~/.config/systemd/user/
 [ -n "$NO_SERVICE" ] || { systemctl --user daemon-reload; systemctl --user enable --now video-mixer.service; }
+python3 firefox/clean-picture.py
 echo "Installed. Start it with: music-overlay (run it again to hide or show it)"

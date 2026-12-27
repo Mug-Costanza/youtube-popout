@@ -1,12 +1,13 @@
 #!/usr/bin/python3
 """Small music controls that float over everything. Run it again to hide or show them.
 "music-overlay skip 10" or "skip -10" jumps that many seconds without showing anything;
-"music-overlay do PlayPause" (or Next, Previous) presses that button;
+"music-overlay do PlayPause" (or Next, Previous, Faster, Slower, Captions) presses that button;
 "music-overlay tab" shows the browser tab that is playing; "music-overlay pip" opens or closes its picture-in-picture.
 Controls whatever is playing (YouTube in Firefox, for example) through MPRIS. Drag to move.
 The sliders button opens sub, bass, mids, voices, treble, balance, reverb and lo-fi for everything that browser plays: its sound then goes through video-mixer.service,
 a PipeWire filter ("Video mixer"), and back to the normal route when all are at zero. "music-overlay mix" sends the saved values to that filter.
 Background sounds (rain, waves, a coffee shop...) are in ~/.local/share/music-overlay/sounds/ambience.py; they play while something else does, or always with "Play without music" on.
+The keyboard button lists these shortcuts and changes them, in Cinnamon's own settings. Speed goes to the picture-in-picture as keys; captions are YouTube's own, so its tab is shown for a moment if you are on another one.
 The volume slider changes only that song's own sound stream (with pactl), never the whole computer.
 Picture-in-picture sits inside the overlay: the overlay leaves a see-through gap and keeps Firefox's own video window exactly behind it.
 The mouse never reaches that window, so Firefox's own buttons stay away: a click on the picture plays or pauses, a drag moves everything.
@@ -41,6 +42,7 @@ button:hover { background: rgba(255,255,255,.12); } button:disabled image { opac
 button.on { background: rgba(255,255,255,.24); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); border-radius: 8px; } button.on:hover { background: rgba(255,255,255,.32); }
 scale { padding: 4px 0; } scale trough { background: #444; min-height: 4px; border: none; } scale highlight { background: #ccc; border: none; min-height: 4px; }
 scale slider { background: #eee; min-width: 10px; min-height: 10px; margin: -4px; border: none; box-shadow: none; }
+#speed { font-size: 12px; font-weight: bold; color: #eee; padding: 3px 7px; } #speed:disabled { color: #555; }
 #vol trough, #vol highlight { min-height: 3px; } #vol slider { min-width: 9px; min-height: 9px; } #vol:disabled { opacity: .3; }
 """
 RING = '<g fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"{}><path d="M20 13.2A8 8 0 1 1 12 5.2"/><path d="M11.6 1.6 16.6 5.2 11.6 8.8Z" fill="#fff" stroke="none"/></g><text x="12" y="16.3" font-family="Roboto,Ubuntu,sans-serif" font-weight="bold" font-size="8.2" text-anchor="middle" fill="#fff">10</text>'
@@ -57,6 +59,8 @@ ICONS = {                                                                # drawn
     "pip": '<rect x="3" y="5" width="18" height="14" rx="1.800" fill="none" stroke="#fff" stroke-width="1.900"/><rect x="11.500" y="11" width="7" height="5.500" rx=".8" fill="#fff"/>',
     "find": '<g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="10.500" cy="10.500" r="6"/><path d="M15.200 15.200 20 20"/></g>',
     "mix": '<g stroke="#fff" stroke-width="1.9" stroke-linecap="round"><path d="M6 4v16M12 4v16M18 4v16"/></g><g fill="#fff"><circle cx="6" cy="14.500" r="2.700"/><circle cx="12" cy="8.500" r="2.700"/><circle cx="18" cy="13" r="2.700"/></g>',
+    "cc": '<rect x="2.800" y="5" width="18.400" height="14" rx="2" fill="none" stroke="#fff" stroke-width="1.900"/><g fill="none" stroke="#fff" stroke-width="1.800" stroke-linecap="round"><path d="M10.300 10.600a2.100 2.100 0 1 0 0 2.800M17.300 10.600a2.100 2.100 0 1 0 0 2.800"/></g>',
+    "keys": '<rect x="2.500" y="6" width="19" height="12.500" rx="2" fill="none" stroke="#fff" stroke-width="1.900"/><path d="M6.500 10h.01M10.200 10h.01M13.800 10h.01M17.500 10h.01M8.500 14.500h7" stroke="#fff" stroke-width="2" stroke-linecap="round"/>',
     "close": '<path d="M7 7l10 10M17 7 7 17" stroke="#aaa" stroke-width="1.8" stroke-linecap="round"/>'}
 def icon(name, size):
     l = GdkPixbuf.PixbufLoader.new_with_type("svg"); l.set_size(size, size)
@@ -205,7 +209,7 @@ def iconify(w):
 # keys then go straight to that one window, so no other window can receive them and the keyboard never moves
 class KeyEvent(ctypes.Structure):
     _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("send_event", ctypes.c_int), ("display", ctypes.c_void_p), ("window", ctypes.c_ulong), ("root", ctypes.c_ulong), ("subwindow", ctypes.c_ulong), ("time", ctypes.c_ulong), ("x", ctypes.c_int), ("y", ctypes.c_int), ("x_root", ctypes.c_int), ("y_root", ctypes.c_int), ("state", ctypes.c_uint), ("keycode", ctypes.c_uint), ("same_screen", ctypes.c_int), ("pad", ctypes.c_long * 12)]
-CTRL, ALT = 4, 8
+SHIFT, CTRL, ALT = 1, 4, 8
 def key_to(w, state, key):
     """Press a key in one window, whether or not it has the keyboard."""
     X = ctypes.CDLL("libX11.so.6"); X.XOpenDisplay.restype = ctypes.c_void_p; X.XDefaultRootWindow.restype = ctypes.c_ulong; d = X.XOpenDisplay(None)
@@ -213,6 +217,16 @@ def key_to(w, state, key):
     d = ctypes.c_void_p(d); code = X.XKeysymToKeycode(d, ctypes.c_ulong(key))
     for kind in (2, 3): X.XSendEvent(d, ctypes.c_ulong(w), 1, ctypes.c_long(0), ctypes.byref(KeyEvent(type=kind, window=w, root=X.XDefaultRootWindow(d), state=state, keycode=code, same_screen=1)))   # 0: to the program that owns the window
     X.XSync(d, 0); X.XCloseDisplay(d)
+class FocusEvent(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("send_event", ctypes.c_int), ("display", ctypes.c_void_p), ("window", ctypes.c_ulong), ("mode", ctypes.c_int), ("detail", ctypes.c_int), ("pad", ctypes.c_long * 24)]
+class Attentive:
+    """While this is open, that window believes that it has the keyboard; pages ignore keys otherwise. The keyboard really stays where you are."""
+    def __init__(self, w): self.w = w; self.on = active() != w
+    def tell(self, kind):
+        X = ctypes.CDLL("libX11.so.6"); X.XOpenDisplay.restype = ctypes.c_void_p; d = X.XOpenDisplay(None)
+        if d: d = ctypes.c_void_p(d); X.XSendEvent(d, ctypes.c_ulong(self.w), 0, ctypes.c_long(0), ctypes.byref(FocusEvent(type=kind, window=self.w, detail=3))); X.XSync(d, 0); X.XCloseDisplay(d)
+    def __enter__(self): self.on and (self.tell(9), time.sleep(.15))
+    def __exit__(self, *_): self.on and (time.sleep(.1), active() != self.w and self.tell(10))
 def plain(title):
     """A tab's title without YouTube's "(3) " counter; empty for a blank tab."""
     t = re.sub(r"^\(\d+\+?\) ", "", " ".join(str(title).split())); return "" if t in ("Mozilla Firefox", "New Tab") else t
@@ -246,12 +260,46 @@ def open_tabs(path):
             if not t.get("hidden"): row.append({"vid": video_id(url), "title": plain(page.get("title", "")), "on": n == w.get("selected"), "keep": bool(t.get("pinned") or t.get("splitViewId") is not None or folded or re.search(r"[?&]list=|//music\.", url))})
         found.append(row)
     return found
+def step(n): return [(CTRL, 0xff56 if n > 0 else 0xff55)] * abs(n)
+def way(a, b, count):
+    """Keys from tab a to tab b, touching few others: tabs not loaded since Firefox started would load."""
+    if b < 8: return [(ALT, 0x31 + b)]
+    return step(b - a) if abs(b - a) <= 5 else [(ALT, 0x39)] + step(b - count + 1) if count - 1 - b <= 5 else None
+def tab_keys(bus, name, vid, keys):
+    """Press keys in the tab of that video, for what Firefox's picture-in-picture can't do. The tab you were on is shown again right after."""
+    def press(w):
+        with Attentive(w):
+            for key in keys: key_to(w, *key); time.sleep(.05)
+        return True
+    try: rows = open_tabs(session_file(bus, name)); shown = shown_titles()
+    except (OSError, ValueError, KeyError, TypeError): rows = []
+    for row in rows:
+        now = next((i for i, t in enumerate(row) if t["on"]), None); k = next((i for i, t in enumerate(row) if vid and t["vid"] == vid), None)
+        w = next((w for w, t in shown.items() if now is not None and t and t == row[now]["title"]), None)
+        if k is None or not w: continue
+        if k == now: return press(w)
+        there, back = way(now, k, len(row)), way(k, now, len(row))
+        if None in (there, back): continue
+        for key in there: key_to(w, *key); time.sleep(.03)
+        ok = wait(lambda: shown_titles().get(w) == row[k]["title"], 1); time.sleep(.15); ok and press(w); time.sleep(.1)
+        for key in back: key_to(w, *key); time.sleep(.03)
+        if ok: return True
+    b = name.split(".")[3]                                                 # the list of tabs is a few seconds old: ask Firefox for the tab instead
+    with Behind(b):
+        if not show_tab(bus, name): return False
+        time.sleep(.25); return press(active()) if active() in windows(b)[0] else False
+RATES = [.25, .5, .75, 1, 1.25, 1.5, 1.75, 2]                              # the steps of Firefox and YouTube
+def change_rate(bus, name, vid, old, new):
+    """Shift+. and Shift+, are one step faster and slower, both in the picture-in-picture window and on YouTube's page."""
+    n = RATES.index(new) - min(range(len(RATES)), key=lambda i: abs(RATES[i] - old)); keys = [(SHIFT, 0x2e if n > 0 else 0x2c)] * abs(n); small = windows(name.split(".")[3])[1]
+    if not n: return True
+    if not small: return tab_keys(bus, name, vid, keys)
+    with Attentive(small[0]):
+        for key in keys: key_to(small[0], *key); time.sleep(.08)
+    return True
 def close_tab(row, k, w):
     """Close tab k of the window w, which has the tabs in this row, and show again the tab it showed. True once closed; None if that wasn't possible."""
-    at = lambda: shown_titles().get(w); old = row[k]["title"]; now = next(i for i, t in enumerate(row) if t["on"]); first = row[now]["title"]; step = lambda n: [(CTRL, 0xff56 if n > 0 else 0xff55)] * abs(n)
-    def way(a, b, count):                                                  # keys from tab a to tab b, touching few others: tabs not loaded since Firefox started would load
-        if b < 8: return [(ALT, 0x31 + b)]
-        return step(b - a) if abs(b - a) <= 5 else [(ALT, 0x39)] + step(b - count + 1) if count - 1 - b <= 5 else None
+    at = lambda: shown_titles().get(w); old = row[k]["title"]; now = next(i for i, t in enumerate(row) if t["on"]); first = row[now]["title"]
     def go(keys, there):
         for key in keys: key_to(w, *key); time.sleep(.03)
         return wait(lambda: at() == there, 1)
@@ -442,14 +490,64 @@ class Watch:
     def stop(self):
         if self.d: GLib.source_remove(self.id); self.X.XCloseDisplay(self.d); self.d = None
 
+# --- keyboard shortcuts: Cinnamon's own custom ones, so they also work while the overlay is hidden
+def combo(text):
+    """A shortcut as something that can be compared."""
+    key, mods = Gtk.accelerator_parse(text); super_ = Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.MOD4_MASK
+    return (Gdk.keyval_to_lower(key), int(mods & (Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK)), bool(mods & super_)) if key else None
+def spoken(text):
+    key, mods = Gtk.accelerator_parse(text); return Gtk.accelerator_get_label(key, mods) if key else text
+class Shortcuts:
+    ACTIONS = [("Show or hide", ""), ("Play or pause", "do PlayPause"), ("Back 10 seconds", "skip -10"), ("Forward 10 seconds", "skip 10"), ("Previous", "do Previous"), ("Next", "do Next"),
+               ("Faster", "do Faster"), ("Slower", "do Slower"), ("Captions", "do Captions"), ("Picture-in-picture", "pip"), ("Go to the browser tab", "tab")]
+    BASE, ONE = "org.cinnamon.desktop.keybindings", "org.cinnamon.desktop.keybindings.custom-keybinding"
+    def __init__(self):
+        known = Gio.SettingsSchemaSource.get_default(); self.known = known; self.works = bool(known.lookup(self.BASE, True) and known.lookup(self.ONE, True)); self.top = Gio.Settings.new(self.BASE) if self.works else None
+    def ids(self): return [i for i in self.top.get_strv("custom-list") if i != "__dummy__"]
+    def at(self, i): return Gio.Settings.new_with_path(self.ONE, f"/org/cinnamon/desktop/keybindings/custom-keybindings/{i}/")
+    def mine(self):
+        """{what: id}: the shortcuts that run this program."""
+        found = {}
+        for i in self.ids():
+            c = self.at(i).get_string("command").split(None, 1)
+            if c and os.path.basename(c[0]) == "music-overlay": found.setdefault(" ".join(c[1].split()) if len(c) > 1 else "", i)
+        return found
+    def keys(self, what): i = self.mine().get(what); return [k for k in self.at(i).get_strv("binding") if k] if i else []
+    def taken(self, text, what):
+        """What uses this shortcut already, or None."""
+        want = combo(text); own = self.mine().get(what)
+        for i in self.ids():
+            if i != own and want in [combo(k) for k in self.at(i).get_strv("binding")]: return self.at(i).get_string("name") or "another shortcut"
+        for name in (self.BASE, self.BASE + ".wm", self.BASE + ".media-keys", "org.cinnamon.muffin.keybindings"):
+            schema = self.known.lookup(name, True)
+            if not schema: continue
+            now = Gio.Settings.new(name)
+            for k in schema.list_keys():
+                if k == "custom-list" or schema.get_key(k).get_value_type().dup_string() not in ("as", "s"): continue
+                v = now.get_value(k).unpack()
+                if want in [combo(x) for x in ([v] if isinstance(v, str) else v) if x]: return schema.get_key(k).get_summary() or k.replace("-", " ")
+    def set(self, what, text):
+        """Give this action a shortcut, or none."""
+        ids = self.ids(); i = self.mine().get(what)
+        if not i:
+            if not text: return
+            i = next(f"custom{n}" for n in range(10000) if f"custom{n}" not in ids); one = self.at(i); name = next(n for n, w in self.ACTIONS if w == what)
+            one.set_string("name", "Pop-out: " + name.lower()); one.set_string("command", " ".join([os.path.expanduser("~/.local/bin/music-overlay"), what]).strip()); ids.append(i)
+        self.at(i).set_strv("binding", [text] if text else [])
+        self.top.set_strv("custom-list", ids if "__dummy__" in self.top.get_strv("custom-list") else ids + ["__dummy__"]); Gio.Settings.sync()      # Cinnamon only looks again when this list changes; its own settings do the same
+
 def lit(button, on): c = button.get_style_context(); c.add_class("on") if on else c.remove_class("on")      # the look of a button that is switched on
 class Overlay(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="local.lights.MusicOverlay")
         self.win = None; self.name = None; self.meta = {}; self.art = None; self.dragging = False; self.pressed = None; self.setting = False; self.hold = 0
         self.playing = False; self.stream = None; self.level = 1; self.muted = False; self.loud = .5; self.polling = False; self.sending = False; self.queue = {}; self.changes = 0; self.pic = None; self.spot = None; self.asked = 0; self.sizing = None; self.origin = None; self.ideas = {}; self.offered = None; self.last = (None, 1e9); self.mix = saved_mix(); self.mixing = self.again = False; self.ghost = self.watch_pic = None; self.ending = 0; self.picked = self.picking = None; self.inside = False; self.replaced = {}; self.one = threading.Lock(); self.mixed = None; self.sizes = {"video": VIDEO, "narrow": NARROW}
-        self.home = (0, 0); self.step = 0; self.touched = self.shifted = self.active = GLib.get_monotonic_time() / 1e6
+        self.rate = 1; self.ticks = []; self.todo = []; self.home = (0, 0); self.step = 0; self.touched = self.shifted = self.active = GLib.get_monotonic_time() / 1e6
 
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        for name, what in (("Faster", lambda: self.faster(1)), ("Slower", lambda: self.faster(-1)), ("Captions", self.captions)):      # for shortcuts: "music-overlay do Faster"
+            a = Gio.SimpleAction.new(name, None); a.connect("activate", lambda *_, what=what: (self.win or self.build(), self.refresh(), what())); self.add_action(a)
     def do_activate(self):
         if not self.win: self.build()
         if self.win.get_visible(): self.close()
@@ -480,6 +578,7 @@ class Overlay(Gtk.Application):
             b = Gtk.Button(image=Gtk.Image.new_from_pixbuf(icon(name, 18)), always_show_image=True, valign=Gtk.Align.CENTER); b.set_can_focus(False); b.set_tooltip_text(tip); b.connect("clicked", lambda *_: self.browser(what) if what in (go_to_tab, toggle_pip) else what()); head.pack_end(b, False, False, 0); return b
         self.tab = small("tab", "Go to the browser tab", go_to_tab); self.pip = small("pip", "Picture-in-picture", toggle_pip)
         self.eq = small("mix", "Sound mixing", self.show_mixer); self.finder = small("find", "Search YouTube", self.show_find)
+        self.short = Shortcuts(); self.keyer = small("keys", "Keyboard shortcuts", self.show_keys); self.keyer.set_no_show_all(not self.short.works); self.keyer.set_visible(self.short.works)
         top = Gtk.Box(spacing=2); col.add(top); top.pack_start(self.artist, True, True, 0)
         self.speakers = {k: icon(k, 18) for k in ("mute", "low", "high")}
         self.speaker = Gtk.Button(image=Gtk.Image.new_from_pixbuf(self.speakers["high"]), always_show_image=True, valign=Gtk.Align.CENTER); self.speaker.set_can_focus(False); self.speaker.connect("clicked", self.toggle_mute)
@@ -489,6 +588,8 @@ class Overlay(Gtk.Application):
         top.pack_end(self.vol, False, False, 0); top.pack_end(self.speaker, False, False, 0)
         self.bar = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, .001); self.bar.set_draw_value(False); self.bar.connect("change-value", self.seek); col.add(self.bar)
         row = Gtk.Box(spacing=2); col.add(row); self.time = Gtk.Label(name="small"); row.pack_start(self.time, False, False, 0)
+        self.speed = Gtk.Button(label="1\u00d7", name="speed", valign=Gtk.Align.CENTER, margin_start=6); self.speed.set_can_focus(False); self.speed.set_tooltip_text("Playback speed"); self.speed.connect("clicked", self.show_speeds); row.pack_start(self.speed, False, False, 0)
+        self.cc = Gtk.Button(image=Gtk.Image.new_from_pixbuf(icon("cc", 20)), always_show_image=True, valign=Gtk.Align.CENTER); self.cc.set_can_focus(False); self.cc.set_tooltip_text("Captions on or off, for videos that have them"); self.cc.connect("clicked", self.captions); row.pack_start(self.cc, False, False, 0)
         def btn(name, cb, size=24):
             b = Gtk.Button(image=Gtk.Image.new_from_pixbuf(icon(name, size)), always_show_image=True, valign=Gtk.Align.CENTER); b.set_can_focus(False); b.connect("clicked", cb); row.pack_end(b, False, False, 0); return b
         btn("close", lambda *_: self.close(), 20)
@@ -497,7 +598,7 @@ class Overlay(Gtk.Application):
         self.play = btn("pause", lambda *_: self.call("PlayPause"), 28); self.faces = {k: icon(k, 28) for k in ("play", "pause")}
         self.back = btn("back", lambda *_: self.jump(-10)); self.back.set_tooltip_text("Back 10 seconds")
         self.prev = btn("prev", lambda *_: press(self.bus, "Previous", self.name))
-        self.build_find(frame); self.build_mixer(frame)
+        self.build_speeds(frame); self.build_find(frame); self.build_mixer(frame); self.build_keys(frame)
         for b, part in ((self.finder, self.find), (self.eq, self.panel), (self.pip, self.video)): part.connect("notify::visible", lambda p, _, b=b: lit(b, p.get_visible()))    # lit while its part is open, however it closes
         self.grid = Gtk.Grid(column_homogeneous=True, column_spacing=4, row_spacing=2, margin_start=8, margin_end=8, margin_bottom=16, no_show_all=True); frame.pack_start(self.grid, False, False, 0)
         frame.show_all()
@@ -594,6 +695,78 @@ class Overlay(Gtk.Application):
             [t.start() for t in each]; [t.join() for t in each]
             GLib.idle_add(lambda: mine == self.asked_for and (self.picks(self.hits, [g for g in got if g], 176, 99, 2), GLib.timeout_add(80, lambda: self.onscreen() and False)) and False)
         threading.Thread(target=work, daemon=True).start()
+
+    # --- speed and captions
+    def build_speeds(self, frame):
+        p = self.speeds = Gtk.Box(spacing=4, name="mix", no_show_all=True); frame.pack_start(p, False, False, 0); self.rates = {}
+        for x in RATES: b = self.rates[x] = Gtk.Button(label=f"{x:g}", name="preset"); b.set_can_focus(False); b.connect("clicked", lambda _b, x=x: self.set_rate(x)); p.pack_start(b, True, True, 0); b.show()
+        self.show_rate()
+    def show_speeds(self, *_): self.open_panel(self.speeds, not self.speeds.get_visible())
+    def open_panel(self, p, on):
+        p.set_visible(on); self.touch()
+        if on: GLib.timeout_add(80, lambda: self.onscreen() and False)
+        else: self.shrink()
+    def show_rate(self):
+        self.speed.set_label(f"{self.rate:g}\u00d7"); lit(self.speed, self.rate != 1); [lit(b, x == self.rate) for x, b in self.rates.items()]
+    def set_rate(self, new):
+        if not self.name or ".firefox" not in self.name or new not in RATES: return
+        old, self.rate = self.rate, new; self.ticks = []; self.show_rate(); self.touch(); name, vid = self.name, video_id(self.meta.get("xesam:url", ""))
+        self.do_later(lambda: change_rate(self.bus, name, vid, old, new))
+    def faster(self, n): i = min(range(len(RATES)), key=lambda i: abs(RATES[i] - self.rate)) + n; 0 <= i < len(RATES) and self.set_rate(RATES[i])
+    def captions(self, *_):
+        if self.name and ".firefox" in self.name: self.touch(); name, vid = self.name, video_id(self.meta.get("xesam:url", "")); self.do_later(lambda: tab_keys(self.bus, name, vid, [(0, 0x63)]))
+    def do_later(self, what):
+        """In the background, one after the other."""
+        self.todo.append(what)
+        def work():
+            while self.todo: self.safely(self.todo[0]); self.todo.pop(0)
+        if len(self.todo) == 1: threading.Thread(target=work, daemon=True).start()
+    def watch_rate(self, pos):
+        """Firefox doesn't say how fast a video plays, only at which second it is. So measure that over a while, in case the speed was changed on the page."""
+        now = GLib.get_monotonic_time() / 1e6; t = self.ticks
+        if not self.playing or self.hold or self.todo: self.ticks = []; return
+        if t and pos == t[-1][1]:
+            if now - t[-1][0] > 6: self.ticks = []                         # it is loading
+            return
+        if t and not 0 < pos - t[-1][1] < 5e6: self.ticks = []; return      # a jump
+        t.append((now, pos)); t = self.ticks = [x for x in t if now - x[0] < 14]
+        if now - t[0][0] < 10: return
+        seen = (pos - t[0][1]) / 1e6 / (now - t[0][0]); near = min(RATES, key=lambda x: abs(x - seen))
+        if near != self.rate and abs(near - seen) < .09 and abs(self.rate - seen) > .15: self.rate = near; self.show_rate()
+
+    # --- keyboard shortcuts
+    def build_keys(self, frame):
+        p = self.keys_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, name="mix", no_show_all=True); frame.pack_start(p, False, False, 0); self.key_buttons = {}; self.catching = None
+        for name, what in Shortcuts.ACTIONS:
+            row = Gtk.Box(spacing=8); row.pack_start(Gtk.Label(label=name, name="small2", xalign=0), True, True, 0); b = self.key_buttons[what] = Gtk.Button(name="preset"); b.set_can_focus(False); b.set_size_request(150, -1)
+            b.connect("clicked", lambda _b, what=what: self.catch(what)); row.pack_start(b, False, False, 0); p.add(row); row.show_all()
+        self.key_note = Gtk.Label(name="small", xalign=0, wrap=True, max_width_chars=40, margin_top=4); p.add(self.key_note); self.key_note.show(); self.win.connect("key-press-event", self.caught)
+    def show_keys(self): on = not self.keys_box.get_visible(); self.catch(None); on and self.name_keys(); self.open_panel(self.keys_box, on)
+    def name_keys(self, note="Click a shortcut to change it"):
+        for what, b in self.key_buttons.items(): b.set_label("Press the keys\u2026" if what == self.catching else ", ".join(map(spoken, self.short.keys(what))) or "None"); lit(b, what == self.catching)
+        self.key_note.set_text(note)
+    def catch(self, what):
+        """Wait for the next keys. The keyboard is held for that, so that a shortcut already in use reaches this window too."""
+        seat = Gdk.Display.get_default().get_default_seat()
+        if self.catching is not None: seat.ungrab(); self.catching = None
+        if what is None: return
+        if seat.grab(self.win.get_window(), Gdk.SeatCapabilities.KEYBOARD, True, None, None, None) != Gdk.GrabStatus.SUCCESS: self.name_keys("Another program is holding the keyboard. Try again"); return
+        self.catching = what; self.name_keys("Esc: keep it as it was. Backspace: no shortcut"); self.touch(); self.catch_no = getattr(self, "catch_no", 0) + 1; mine = self.catch_no
+        GLib.timeout_add_seconds(12, lambda: mine == self.catch_no and self.catching is not None and (self.catch(None), self.name_keys()) and False)
+    def caught(self, _w, e):
+        if self.catching is None: return False
+        self.touch(); what = self.catching; M = Gdk.ModifierType; ok, key = Gdk.Keymap.get_for_display(Gdk.Display.get_default()).translate_keyboard_state(e.hardware_keycode, M(0), e.group)[:2]; key = key if ok else e.keyval; name = Gdk.keyval_name(key) or ""
+        if re.match(r"(Shift|Control|Alt|Meta|Super|Hyper)_[LR]$|ISO_Level|Caps_Lock|Num_Lock|Mode_switch", name): return True
+        mods = M(0)
+        for m, to in ((M.CONTROL_MASK, M.CONTROL_MASK), (M.SHIFT_MASK, M.SHIFT_MASK), (M.MOD1_MASK, M.MOD1_MASK), (M.MOD4_MASK, M.SUPER_MASK), (M.SUPER_MASK, M.SUPER_MASK)):
+            if e.state & m: mods |= to
+        if name == "Escape" and not mods: self.catch(None); self.name_keys(); return True
+        if name == "BackSpace" and not mods: self.catch(None); self.short.set(what, ""); self.name_keys(); return True
+        text = Gtk.accelerator_name(key, mods)
+        if not (mods & ~M.SHIFT_MASK) and not re.match(r"F\d+$|XF86", name): self.name_keys("Hold Super, Ctrl or Alt too, or typing would set it off"); return True
+        used = self.short.taken(text, what)
+        if used: self.name_keys(f"{spoken(text)} is already used for: {used}. Try other keys"); return True
+        self.catch(None); self.short.set(what, text); self.name_keys(); return True
 
     # --- sound mixing
     def build_mixer(self, frame):
@@ -858,7 +1031,7 @@ class Overlay(Gtk.Application):
     def start_sizing(self, side, end, e, corner):
         (x, y), (W, H) = self.win.get_position(), self.win.get_size(); m = Gdk.Display.get_default().get_monitor_at_point(*self.home).get_geometry()
         w = self.spot[2] if self.pic else self.box.get_allocated_width(); tall = self.spot[3] / self.spot[2] if self.pic else 0; gap = (W - w) // 2 if self.pic else 0
-        if self.pic: most = min(m.width * .9, (m.height - 180 - sum(p.get_allocated_height() for p in (self.panel, self.find) if p.get_visible())) / tall); least = min(w, 400) if corner else max(120, 80 / tall)      # Firefox's own least size
+        if self.pic: most = min(m.width * .9, (m.height - 180 - sum(p.get_allocated_height() for p in (self.panel, self.find, self.speeds, self.keys_box) if p.get_visible())) / tall); least = min(w, 400) if corner else max(120, 80 / tall)      # Firefox's own least size
         else: most = m.width * .6; least = NARROW
         s = self.sizing = {"side": side, "end": end, "x": e.x_root, "y": e.y_root, "w": w, "tall": tall, "least": math.ceil(least), "most": int(most), "left": x + gap, "right": x + W - gap, "top": y, "bottom": y + H, "now": w, "down": self.spot[1] - y if self.pic else 0}
         around = [(x, y, W, H), *map(self.outline, (s["least"], max(s["least"], s["most"])))]      # the canvas: room for every size on the way
@@ -880,9 +1053,6 @@ class Overlay(Gtk.Application):
         self.win.get_window().move_resize(x, y, W, H); self.win.resize(1, 1); self.win.check_resize(); self.settle()
     def save(self): at = self.origin or self.home; json.dump({"x": at[0], "y": at[1], **self.sizes, "mix": self.mix}, open(STATE, "w"))
     def cut(self, _w, c):                                                # make the gap see-through; the video window is right behind it
-        f = self.frame.get_allocation(); W, H = f.x + f.width, f.y + f.height; L = f.x; c.set_line_width(1.6); c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_source_rgba(1, 1, 1, .45)
-        for d in (5, 9): c.move_to(W - 4 - d, H - 4); c.line_to(W - 4, H - 4 - d); c.move_to(L + 4 + d, H - 4); c.line_to(L + 4, H - 4 - d)
-        c.stroke()
         if self.ghost and not self.cover_box.get_visible(): a = self.video.get_allocation(); self.ghost.paint(c, a.x, a.y, a.width, a.height)
         elif self.pic and not self.cover_box.get_visible(): a = self.video.get_allocation(); c.set_operator(cairo.OPERATOR_CLEAR); c.rectangle(a.x, a.y, a.width, a.height); c.fill(); c.set_operator(cairo.OPERATOR_OVER)
         return False
@@ -935,18 +1105,19 @@ class Overlay(Gtk.Application):
             if best is None or score > best[0]: best = (score, n, p)
         if not best or best[2].get("PlaybackStatus") == "Stopped":
             self.name = None; self.meta = {}; self.title.set_text("Nothing is playing"); self.artist.set_text("Start a playlist on YouTube"); self.time.set_text(""); self.cover(None); p = {}
-            for b in (self.prev, self.back, self.play, self.fwd, self.next, self.bar, self.tab, self.pip): b.set_sensitive(False)
+            for b in (self.prev, self.back, self.play, self.fwd, self.next, self.bar, self.tab, self.pip, self.speed, self.cc): b.set_sensitive(False)
             self.playing = False; self.heard([]); self.watch_end({})
             return True
         _, self.name, p = best; self.watch_end(p)
         if self.name != self.mixed: self.mixed = self.name; any(self.mix[k] for k, _ in BANDS) and self.push_mix()   # a browser that just appeared gets the mix too
         m = self.meta = p.get("Metadata", {})
         for b in (self.tab, self.pip): b.set_sensitive(".firefox" in self.name)
+        for b in (self.speed, self.cc): b.set_sensitive(".firefox" in self.name and bool(video_id(m.get("xesam:url", ""))))
         self.title.set_text(m.get("xesam:title") or "Unknown"); self.artist.set_text(", ".join(m.get("xesam:artist") or []).replace(" - Topic", "")); self.cover(m.get("mpris:artUrl"))
         length, pos = m.get("mpris:length", 0), p.get("Position", 0)
         self.play.set_sensitive(True); self.prev.set_sensitive(bool(p.get("CanGoPrevious") or length and p.get("CanSeek"))); self.next.set_sensitive(p.get("CanGoNext", False)); [b.set_sensitive(bool(length and p.get("CanSeek"))) for b in (self.bar, self.back, self.fwd)]
         self.play.get_image().set_from_pixbuf(self.faces["pause" if p.get("PlaybackStatus") == "Playing" else "play"])
-        self.playing = p.get("PlaybackStatus") == "Playing"; self.listen()
+        self.playing = p.get("PlaybackStatus") == "Playing"; self.watch_rate(pos); self.listen()
         if self.hold: self.hold -= 1
         else:
             self.bar.set_value(pos / length if length else 0); self.time.set_text(f"{clock(pos)} / {clock(length)}" if length else clock(pos))
@@ -1061,6 +1232,9 @@ class Overlay(Gtk.Application):
 
 if len(sys.argv) == 3 and sys.argv[1] == "skip": jump(Gio.bus_get_sync(Gio.BusType.SESSION), None, int(sys.argv[2]))
 elif len(sys.argv) == 3 and sys.argv[1] == "do" and sys.argv[2] in ("PlayPause", "Next", "Previous"): press(Gio.bus_get_sync(Gio.BusType.SESSION), sys.argv[2])
+elif len(sys.argv) == 3 and sys.argv[1] == "do" and sys.argv[2] in ("Faster", "Slower", "Captions"):      # the running overlay knows the speed
+    try: Gio.bus_get_sync(Gio.BusType.SESSION).call_sync("local.lights.MusicOverlay", "/local/lights/MusicOverlay", "org.gtk.Actions", "Activate", GLib.Variant("(sava{sv})", (sys.argv[2], [], {})), None, 1, 2000, None)
+    except GLib.Error: sys.exit("The pop-out isn't running")
 elif len(sys.argv) == 2 and sys.argv[1] in ("tab", "pip"):
     bus = Gio.bus_get_sync(Gio.BusType.SESSION); n = browser_of(bus); sys.exit(not (n and (go_to_tab if sys.argv[1] == "tab" else toggle_pip)(bus, n)))
 elif sys.argv[1:] == ["mix"]: sys.exit(not send_mix(saved_mix(), 12))
