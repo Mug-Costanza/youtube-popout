@@ -1,0 +1,62 @@
+#!/usr/bin/python3
+"""Started by Chrome, Brave and other Chromium browsers for the pop-out's extension; carries messages between it and the pop-out (extension/PROTOCOL.md says which).
+The browser is at stdin and stdout; the pop-out, and each "music-overlay ..." command, connects to a socket only you can open, named after the browser's process, and gets one JSON message per line."""
+import json, os, selectors, signal, socket, struct, sys
+FOLDER = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "youtube-popout"); MOST = 1 << 16
+
+def main():
+    os.umask(0o077); os.makedirs(FOLDER, 0o700, exist_ok=True); at = os.path.join(FOLDER, f"{os.getppid()}.sock"); new = f"{at}.{os.getpid()}"
+    door = socket.socket(socket.AF_UNIX); door.bind(new); door.listen(8); os.rename(new, at); mine = os.stat(at).st_ino      # takes the place of one left over
+    look = selectors.DefaultSelector(); look.register(0, selectors.EVENT_READ); look.register(door, selectors.EVENT_READ)
+    read = b""; clients = {}; last = {}; asked = {}; count = 0                # clients: what each has sent so far; asked: our number: (client, its number)
+    def drop(c): look.unregister(c); clients.pop(c); c.close()
+    def give(c, line):
+        try: c.sendall(line)
+        except OSError: c in clients and drop(c)
+    def from_browser(m):
+        if m.get("type") in ("hello", "state", "none"): last["hello" if m["type"] == "hello" else "video"] = m
+        n = m.get("n"); who = None
+        if m.get("type") in ("done", "key") and n is not None:
+            who, m["n"] = asked.get(n, (None, None)) if isinstance(n, int) else (None, None)
+            if m["type"] == "done": asked.pop(n, None)
+            if who not in clients: return
+        line = json.dumps(m).encode() + b"\n"
+        for c in [who] if who else list(clients): give(c, line)
+    try:
+        while True:
+            for key, _ in look.select():
+                if key.fileobj is door:
+                    c, _ = door.accept(); c.settimeout(1); clients[c] = b""; look.register(c, selectors.EVENT_READ)
+                    for m in list(last.values()): c in clients and give(c, json.dumps(m).encode() + b"\n")
+                elif key.fileobj == 0:
+                    got = os.read(0, MOST)
+                    if not got: return
+                    read += got
+                    while len(read) >= 4:
+                        size = struct.unpack("=I", read[:4])[0]
+                        if size > MOST: return                               # not our extension
+                        if len(read) < 4 + size: break
+                        body, read = read[4:4 + size], read[4 + size:]
+                        try: m = json.loads(body)
+                        except ValueError: continue
+                        if isinstance(m, dict): from_browser(m)
+                else:
+                    c = key.fileobj
+                    if c not in clients: continue
+                    try: got = c.recv(MOST)
+                    except OSError: got = b""
+                    if not got or len(clients[c]) > MOST: drop(c); continue
+                    *lines, clients[c] = (clients[c] + got).split(b"\n")
+                    for line in lines:
+                        try: m = json.loads(line)
+                        except ValueError: continue
+                        if not isinstance(m, dict) or len(line) > MOST: continue
+                        if isinstance(m.get("n"), int): count += 1; asked[count] = c, m["n"]; m["n"] = count
+                        out = json.dumps(m).encode(); sys.stdout.buffer.write(struct.pack("=I", len(out)) + out); sys.stdout.buffer.flush()
+    finally:
+        try: os.stat(at).st_ino == mine and os.unlink(at)
+        except OSError: pass
+
+signal.signal(signal.SIGTERM, lambda *_: sys.exit())
+try: main()
+except (KeyboardInterrupt, BrokenPipeError): pass
