@@ -25,7 +25,7 @@
     const m = navigator.mediaSession?.metadata, ad = b.classList.contains("ad-showing");
     return {
       id: d.id, title: text(!ad && m?.title || d.title), channel: text(!ad && m?.artist || d.channel), playing: !v.paused && !v.ended, ended: v.ended, live: d.live === true, ad,
-      muted: v.muted, pip: document.pictureInPictureElement === v, canNext: shown(b.querySelector(".ytp-next-button")), canPrevious: shown(b.querySelector(".ytp-prev-button")),
+      muted: d.muted ?? v.muted, pip: document.pictureInPictureElement === v, canNext: shown(b.querySelector(".ytp-next-button")), canPrevious: shown(b.querySelector(".ytp-prev-button")),
       time: v.currentTime, duration: Number.isFinite(v.duration) ? v.duration : 0, rate: v.playbackRate, volume: d.volume ?? v.volume, captions: has ? on : null,
       caption: on ? text([...b.querySelectorAll(".caption-visual-line")].map(l => l.textContent).join("\n")) : "", list: new URLSearchParams(location.search).has("list"),
     };
