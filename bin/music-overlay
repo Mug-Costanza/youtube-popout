@@ -10,6 +10,7 @@ Background sounds (rain, waves, a coffee shop...) are in ~/.local/share/music-ov
 The volume slider changes only that song's own sound stream (with pactl), never the whole computer.
 Picture-in-picture sits inside the overlay: the overlay leaves a see-through gap and keeps Firefox's own video window exactly behind it.
 While you drag or resize, the overlay paints the live picture into that gap itself, so there is only one window to move; Firefox's window waits unseen and takes its place again at the end.
+While resizing, the overlay's window has the largest size the drag can reach, mostly see-through, and only the drawing in it changes: a new window size at every step is slow.
 When a YouTube video ends, four videos YouTube suggests after it appear in its place, or below the controls if the video was not open in here (asked for without your account).
 The magnifying glass searches YouTube (also without your account); the video you pick replaces the one playing.
 Once it plays, the tab of the one it replaced is closed (Ctrl+Shift+T in Firefox brings it back). Tabs that are pinned, have a playlist or live stream, or can't be told apart for certain stay open.
@@ -23,7 +24,7 @@ from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango
 
 DIM_AFTER, DIM_TO, SHIFT_EVERY, HIDE_AFTER = (float(v) for v in os.environ.get("OVERLAY_TIMES", "8 0.35 60 300").split())   # seconds, opacity, seconds, seconds
 SHIFTS = [(0, 0), (6, 3), (12, 8), (5, 13), (-3, 9), (-9, 14), (-13, 5), (-6, -2), (-11, -9), (-2, -13), (7, -8), (13, -3)]
-VIDEO, NARROW, GRIP = 480, 380, 20                                       # usual width of the video, usual width without it, size of the corner handles
+VIDEO, NARROW, GRIP, RIM = 480, 380, 20, 16                              # usual width of the video, usual width without it, size of the corner handles, width of the edge of the video that resizes it (as in Firefox)
 STATE = os.path.expanduser("~/.config/music-overlay.json")
 PLAYER, PATH = "org.mpris.MediaPlayer2.Player", "/org/mpris/MediaPlayer2"
 CSS = b"""
@@ -361,6 +362,11 @@ class Picture:
         if on: self.X.XChangeProperty(self.d, self.xid, a, 6, 32, 0, ctypes.byref(ctypes.c_long(0)), 1)
         else: self.X.XDeleteProperty(self.d, self.xid, a)
         t.flush(); t.error_trap_pop_ignored()
+def steady(xid):
+    """When this window changes its size or place, what it shows stays where it is on the screen, and new parts of it start see-through."""
+    class Set(ctypes.Structure): _fields_ = [("pixmap", ctypes.c_ulong), ("pixel", ctypes.c_ulong), ("borders", ctypes.c_ulong * 2), ("bits", ctypes.c_int), ("rest", ctypes.c_long * 12)]
+    g = ctypes.CDLL("libgdk-3.so.0"); g.gdk_x11_get_default_xdisplay.restype = ctypes.c_void_p
+    Picture.X.XChangeWindowAttributes(ctypes.c_void_p(g.gdk_x11_get_default_xdisplay()), ctypes.c_ulong(xid), ctypes.c_ulong(2 | 16), ctypes.byref(Set(pixel=0, bits=10)))      # background and StaticGravity
 class Watch:
     """Calls back the moment a window moves, changes size or closes, instead of looking again and again."""
     def __init__(self, xid, call):
@@ -395,7 +401,7 @@ class Overlay(Gtk.Application):
         v = w.get_screen().get_rgba_visual(); v and w.set_visual(v)
         w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK)
         w.connect("button-press-event", self.grab); w.connect("motion-notify-event", self.move); w.connect("button-release-event", self.drop)
-        frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, name="frame"); w.add(frame)
+        frame = self.frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, name="frame"); w.add(frame)
         gap = Gtk.Overlay(margin_top=8, margin_start=8, margin_end=8, halign=Gtk.Align.CENTER, no_show_all=True); frame.pack_start(gap, False, False, 0)
         self.video = Gtk.DrawingArea(no_show_all=True); gap.add(self.video); self.video.bind_property("visible", gap, "visible", 0)
         self.cover_box = Gtk.Box(name="cover", no_show_all=True); gap.add_overlay(self.cover_box)      # suggestions, on top of the finished video
@@ -680,6 +686,7 @@ class Overlay(Gtk.Application):
             self.painter = self.win.add_tick_callback(lambda *_: self.repaint())
         self.ghost.chase = chase; self.ghost.unseen(True)
     def repaint(self):
+        if self.sizing: self.resize(*Gdk.Display.get_default().get_default_seat().get_pointer().get_position()[1:])      # once per frame, from where the mouse is right now; the events for it come late and unevenly
         a = self.video.get_allocation(); self.win.queue_draw_area(a.x, a.y, a.width, a.height); return True
     def lower(self):
         """The drag is over: Firefox's window goes to its place, and shows itself once it has drawn its picture there."""
@@ -707,40 +714,72 @@ class Overlay(Gtk.Application):
         if not self.win.get_visible(): return False
         self.pic = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), xid); at = self.pic and self.look()
         if not at: self.pic = None; return False
+        if self.sizing: pic = self.pic; self.pic = None; self.end_sizing(); self.pic = pic
         run("wmctrl", "-ir", hex(xid), "-b", "add,above,sticky"); run("xprop", "-id", hex(xid), "-remove", "_NET_WM_WINDOW_OPACITY"); self.watch_pic = Watch(xid, self.follow)
         self.origin = self.origin or self.home; w = self.sizes["video"]; h = round(w * at[3] / at[2]); self.box.set_size_request(-1, -1); self.spot = (*at[:2], w, h); self.asked = GLib.get_monotonic_time() / 1e6
         self.img.hide(); self.video.show(); self.video.set_size_request(w, h); GLib.timeout_add(500, self.follow)
         if self.grid.get_visible(): self.offer(self.shown)
         return False
     def undock(self):
-        self.ending += 1; self.drop_ghost(); self.watch_pic and self.watch_pic.stop(); self.watch_pic = None
+        self.sizing and self.end_sizing(); self.ending += 1; self.drop_ghost(); self.watch_pic and self.watch_pic.stop(); self.watch_pic = None
         if self.origin: self.home = self.origin                          # back where it was before the video opened, unless it was moved since
         moved = self.cover_box.get_visible(); self.pic = self.spot = None; self.veil(False); moved and self.offer(self.shown)   # the video was closed: suggestions go below the controls
         self.video.hide(); self.img.show(); self.box.set_size_request(self.sizes["narrow"], -1); self.win.input_shape_combine_region(None); self.win.resize(1, 1); [GLib.timeout_add(t, lambda: self.settle() and False) for t in (30, 150)]   # after it has shrunk
     def fit(self):                                                       # the overlay has a new size: stay on the screen and put the video in the gap
         if not self.pic: return False
-        if self.sizing: self.hold_edge()
+        if self.sizing:                                                  # nothing to place until the drag ends
+            if self.cover_box.get_visible() and self.filled != tuple(self.spot[2:]): self.fill()
+            return False
         a = self.video.get_allocation(); W, H = self.win.get_size(); m = Gdk.Display.get_default().get_monitor_at_point(*self.home).get_geometry()
-        if not self.sizing: self.home = (max(m.x, min(self.home[0], m.x + m.width - W - 14)), max(m.y, min(self.home[1], m.y + m.height - H - 14))); self.settle()
+        self.home = (max(m.x, min(self.home[0], m.x + m.width - W - 14)), max(m.y, min(self.home[1], m.y + m.height - H - 14))); self.settle()
         if self.cover_box.get_visible() and self.filled != tuple(self.spot[2:]): self.fill()
-        hole = cairo.Region(cairo.RectangleInt(0, 0, W, H)); self.cover_box.get_visible() or hole.subtract(cairo.RectangleInt(a.x, a.y, a.width, a.height)); self.win.input_shape_combine_region(hole); self.win.queue_draw(); return False
-    # --- corner handles: drag either bottom corner; the opposite side stays still
-    def corner(self, e):
-        W, H = self.win.get_size(); return 0 if e.y < H - GRIP else -1 if e.x < GRIP else 1 if e.x > W - GRIP else 0
-    def resize(self, e):
-        side, x0, w0, right, tall = self.sizing; m = Gdk.Display.get_default().get_monitor_at_point(*self.home).get_geometry(); w = w0 + side * (e.x_root - x0)
-        if self.pic: w = max(400, min(w, m.width * .9, (m.height - 180 - sum(p.get_allocated_height() for p in (self.panel, self.find) if p.get_visible())) / tall)); self.sizes["video"] = int(w); h = round(int(w) * tall); self.spot = (*self.spot[:2], int(w), h); self.asked = GLib.get_monotonic_time() / 1e6; self.video.set_size_request(int(w), h)
-        else: self.sizes["narrow"] = int(max(NARROW, min(w, m.width * .6))); self.box.set_size_request(self.sizes["narrow"], -1); GLib.idle_add(lambda: self.hold_edge() and False)
-        self.win.resize(1, 1)
-    def hold_edge(self):
-        if not self.sizing: return
-        side, _, _, right, _ = self.sizing
-        if side < 0: self.home = (right - self.win.get_size()[0] - SHIFTS[self.step][0], self.home[1])
-        self.settle()                                                    # the video too, so it scales while dragging
+        hole = cairo.Region(cairo.RectangleInt(0, 0, W, H)); self.cover_box.get_visible() or hole.subtract(cairo.RectangleInt(a.x + RIM, a.y + RIM, max(a.width - 2 * RIM, 0), max(a.height - 2 * RIM, 0))); self.win.input_shape_combine_region(hole); self.win.queue_draw(); return False
+    # --- resizing: drag either bottom corner, or any edge of the video; the opposite side stays still
+    def grip(self, e):
+        """(-1 left or 1 right, -1 top or 1 bottom) of what is under the mouse, 0 for neither."""
+        W, H = self.win.get_size()
+        if e.y >= H - GRIP and (e.x < GRIP or e.x > W - GRIP): return (-1 if e.x < GRIP else 1, 1)
+        a = self.video.get_allocation(); x, y = e.x - a.x, e.y - a.y
+        if not self.pic or self.cover_box.get_visible() or not (0 <= x < a.width and 0 <= y < a.height): return (0, 0)
+        near = lambda at, size, reach: -1 if at < reach else 1 if at >= size - reach else 0
+        side, end = near(x, a.width, RIM), near(y, a.height, RIM)
+        return (side or end and near(x, a.width, 2 * RIM), end or side and near(y, a.height, 2 * RIM))      # corners are easier to hit
+    def measure(self, w):
+        """Give the video (or without one, the controls) this width. Returns the size the overlay needs for that, without its margins."""
+        f = self.frame; f.set_margin_start(0); f.set_margin_top(0); f.set_margin_end(0); f.set_margin_bottom(0)
+        if self.pic: self.video.set_size_request(w, round(w * self.sizing["tall"]))
+        else: self.box.set_size_request(w, -1)
+        W = f.get_preferred_width()[0]; return W, f.get_preferred_height_for_width(W)[0]
+    def outline(self, w):
+        """Where the overlay is on the screen with that width: the side that isn't dragged stays still."""
+        s = self.sizing; W, H = self.measure(w); gap = (W - w) // 2 if self.pic else 0      # a narrow video is in the middle
+        return (s["left"] - gap if s["side"] >= 0 else s["right"] + gap - W, s["top"] if s["end"] >= 0 else s["bottom"] - H, W, H)
+    def start_sizing(self, side, end, e, corner):
+        (x, y), (W, H) = self.win.get_position(), self.win.get_size(); m = Gdk.Display.get_default().get_monitor_at_point(*self.home).get_geometry()
+        w = self.spot[2] if self.pic else self.box.get_allocated_width(); tall = self.spot[3] / self.spot[2] if self.pic else 0; gap = (W - w) // 2 if self.pic else 0
+        if self.pic: most = min(m.width * .9, (m.height - 180 - sum(p.get_allocated_height() for p in (self.panel, self.find) if p.get_visible())) / tall); least = min(w, 400) if corner else max(120, 80 / tall)      # Firefox's own least size
+        else: most = m.width * .6; least = NARROW
+        s = self.sizing = {"side": side, "end": end, "x": e.x_root, "y": e.y_root, "w": w, "tall": tall, "least": math.ceil(least), "most": int(most), "left": x + gap, "right": x + W - gap, "top": y, "bottom": y + H, "now": w, "down": self.spot[1] - y if self.pic else 0}
+        around = [(x, y, W, H), *map(self.outline, (s["least"], max(s["least"], s["most"])))]      # the canvas: room for every size on the way
+        X, Y = min(o[0] for o in around), min(o[1] for o in around); s["canvas"] = (X, Y, max(o[0] + o[2] for o in around) - X, max(o[1] + o[3] for o in around) - Y)
+        self.show_size(w); steady(self.win.get_window().get_xid()); self.win.get_window().move_resize(*s["canvas"]); self.win.check_resize()
+    def resize(self, x, y):
+        s = self.sizing; by = s["side"] * (x - s["x"]) if s["side"] else s["end"] * (y - s["y"]) / s["tall"]; w = int(max(s["least"], min(s["w"] + by, s["most"])))
+        if w != s["now"]: self.show_size(w)
+    def show_size(self, w):
+        """Draw the overlay that wide within the canvas."""
+        s = self.sizing; s["now"] = w; self.sizes["video" if self.pic else "narrow"] = w; x, y, W, H = self.outline(w); X, Y, CW, CH = s["canvas"]; s["at"] = (x, y, W, H); f = self.frame
+        f.set_margin_start(max(0, x - X)); f.set_margin_top(max(0, y - Y)); f.set_margin_end(max(0, X + CW - x - W)); f.set_margin_bottom(max(0, Y + CH - y - H))
+        if self.pic:
+            self.asked = GLib.get_monotonic_time() / 1e6; self.spot = (x + (W - w) // 2, self.spot[1] if s["end"] >= 0 else s["bottom"] - H + s["down"], w, round(w * s["tall"]))
+            if not self.ghost: self.send_video(*self.spot)                # no copy of the picture: its own window has to come along
+    def end_sizing(self):
+        x, y, W, H = self.sizing["at"]; self.measure(self.sizing["now"]); self.sizing = None; self.home = (x - SHIFTS[self.step][0], y - SHIFTS[self.step][1])
+        self.win.get_window().move_resize(x, y, W, H); self.win.resize(1, 1); self.win.check_resize(); self.settle()
     def save(self): at = self.origin or self.home; json.dump({"x": at[0], "y": at[1], **self.sizes, "mix": self.mix}, open(STATE, "w"))
     def cut(self, _w, c):                                                # make the gap see-through; the video window is right behind it
-        W, H = self.win.get_size(); c.set_line_width(1.6); c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_source_rgba(1, 1, 1, .45)
-        for d in (5, 9): c.move_to(W - 4 - d, H - 4); c.line_to(W - 4, H - 4 - d); c.move_to(4 + d, H - 4); c.line_to(4, H - 4 - d)
+        f = self.frame.get_allocation(); W, H = f.x + f.width, f.y + f.height; L = f.x; c.set_line_width(1.6); c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_source_rgba(1, 1, 1, .45)
+        for d in (5, 9): c.move_to(W - 4 - d, H - 4); c.line_to(W - 4, H - 4 - d); c.move_to(L + 4 + d, H - 4); c.line_to(L + 4, H - 4 - d)
         c.stroke()
         if self.ghost and not self.cover_box.get_visible(): a = self.video.get_allocation(); self.ghost.paint(c, a.x, a.y, a.width, a.height)
         elif self.pic and not self.cover_box.get_visible(): a = self.video.get_allocation(); c.set_operator(cairo.OPERATOR_CLEAR); c.rectangle(a.x, a.y, a.width, a.height); c.fill(); c.set_operator(cairo.OPERATOR_OVER)
@@ -771,7 +810,7 @@ class Overlay(Gtk.Application):
         self.win.move(x, y)
         if self.pic: a = self.video.get_allocation(); self.spot = (x + a.x, y + a.y, *self.spot[2:]); self.asked = GLib.get_monotonic_time() / 1e6; self.ghost or self.send_video(*self.spot)
     def close(self):                                                     # hiding the overlay puts the video back in its tab
-        self.show_find(False); self.dragging = False; self.sizing = None
+        self.show_find(False); self.dragging = False; self.sizing and self.end_sizing()
         if self.pic: run("wmctrl", "-ic", hex(self.pic.get_xid())); self.undock()
         self.win.hide()
 
@@ -873,7 +912,8 @@ class Overlay(Gtk.Application):
         else: self.queue.clear()
     def tick(self):
         if not self.win.get_visible(): return False
-        self.refresh(); self.win.get_window().raise_()
+        if not (self.dragging or self.sizing): self.refresh()             # asking the players can take a while, and the drag would stop for it
+        self.win.get_window().raise_()
         if (self.dragging or self.sizing) and not self.held(): self.drop()      # the button was let go without this window hearing of it
         return self.protect()
     def held(self): return self.win.get_window().get_device_position(Gdk.Display.get_default().get_default_seat().get_pointer())[3] & Gdk.ModifierType.BUTTON1_MASK
@@ -889,7 +929,7 @@ class Overlay(Gtk.Application):
         if now - self.shifted > SHIFT_EVERY and self.touched != now:
             self.shifted = now; self.step = (self.step + 1) % len(SHIFTS); self.settle()
         return True
-    def settle(self): self.put(self.home[0] + SHIFTS[self.step][0], self.home[1] + SHIFTS[self.step][1])
+    def settle(self): self.sizing or self.put(self.home[0] + SHIFTS[self.step][0], self.home[1] + SHIFTS[self.step][1])
 
     # --- moving the window
     def place(self):
@@ -900,16 +940,16 @@ class Overlay(Gtk.Application):
         except (OSError, ValueError, KeyError): pass
         self.home = (x, y); self.settle()
     def grab(self, _w, e):
-        side = self.corner(e) if e.button == 1 else 0; self.dragging = False; e.button == 1 and self.lift()
-        if side: W, _ = self.win.get_size(); x, _ = self.win.get_position(); self.sizing = (side, e.x_root, self.spot[2] if self.pic else self.box.get_allocated_width(), x + W, self.spot[3] / self.spot[2] if self.pic else 0); return
+        side, end = self.grip(e) if e.button == 1 else (0, 0); self.dragging = False; e.button == 1 and self.lift()
+        if side or end: self.start_sizing(side, end, e, e.y >= self.win.get_size()[1] - GRIP); return
         self.dragging = e.button == 1 and (e.x_root, e.y_root, *self.win.get_position())
     def move(self, _w, e):
-        if self.sizing: return self.resize(e)
-        side = self.corner(e)
-        if side != getattr(self, "shape", 0): self.shape = side; self.win.get_window().set_cursor(Gdk.Cursor.new_from_name(self.win.get_display(), {-1: "nesw-resize", 1: "nwse-resize"}[side]) if side else None)
+        if self.sizing: return None if self.ghost else self.resize(e.x_root, e.y_root)
+        at = (0, 0) if self.dragging else self.grip(e)
+        if at != getattr(self, "shape", (0, 0)): self.shape = at; name = {(1, 1): "nwse", (-1, -1): "nwse", (1, -1): "nesw", (-1, 1): "nesw", (1, 0): "ew", (-1, 0): "ew"}.get(at, "ns"); self.win.get_window().set_cursor(Gdk.Cursor.new_from_name(self.win.get_display(), name + "-resize") if any(at) else None)
         if self.dragging: a, b, x, y = self.dragging; self.put(int(x + e.x_root - a), int(y + e.y_root - b))
-    def drop(self, *_):
-        if self.sizing: self.hold_edge(); self.sizing = None; self.settle(); self.fit(); self.save(); self.lower(); return
+    def drop(self, _w=None, e=None):
+        if self.sizing: e and self.resize(e.x_root, e.y_root); self.end_sizing(); self.fit(); self.save(); self.lower(); return
         if self.dragging: 
             a, b, x, y = self.dragging; p = self.win.get_position()
             if p != (x, y):                                              # a click that did not move it must not change the saved spot
