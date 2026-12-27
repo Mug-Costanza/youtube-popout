@@ -155,7 +155,7 @@ def show_tab(bus, name):
     try: bus.call_sync(name, PATH, "org.mpris.MediaPlayer2", "Raise", None, None, 0, 1500, None)
     except GLib.Error: return False
     b = name.split(".")[3]
-    if wait(lambda: active() in windows(b)[0], 1): return True
+    if wait(lambda: active() in windows(b)[0], .25): return True              # it changes its tab, but mostly isn't let to the front by itself
     normal = windows(b)[0]
     if normal: run("wmctrl", "-ia", hex(normal[0]))
     return wait(lambda: active() in windows(b)[0], 1)
@@ -227,6 +227,22 @@ class Attentive:
         if d: d = ctypes.c_void_p(d); X.XSendEvent(d, ctypes.c_ulong(self.w), 0, ctypes.c_long(0), ctypes.byref(FocusEvent(type=kind, window=self.w, detail=3))); X.XSync(d, 0); X.XCloseDisplay(d)
     def __enter__(self): self.on and (self.tell(9), time.sleep(.15))
     def __exit__(self, *_): self.on and (time.sleep(.1), active() != self.w and self.tell(10))
+def let_play(page, playing, late, seconds=4.5):
+    """Firefox lets a new page start with sound only after a key or click in it. So its window gets a key that YouTube doesn't use, again and again until the video plays; the keyboard stays where you are."""
+    end = time.monotonic() + seconds
+    while not late() and time.monotonic() < end:
+        if playing(): return True
+        x = page()
+        if x:
+            with Attentive(x): key_to(x, 0, 0x71)                          # q
+        else: time.sleep(.05)
+    return playing()
+def pop_out(bus, stay, late):
+    """The picture of what plays now, in its own window. A page that is still busy can miss the shortcut, so it may take a second try."""
+    for _ in range(2):
+        n = browser_of(bus); time.sleep(.2)
+        if late() or not n: return None
+        if windows(n.split(".")[3])[1] or toggle_pip(bus, n, stay): return n
 def plain(title):
     """A tab's title without YouTube's "(3) " counter; empty for a blank tab."""
     t = re.sub(r"^\(\d+\+?\) ", "", " ".join(str(title).split())); return "" if t in ("Mozilla Firefox", "New Tab") else t
@@ -877,16 +893,16 @@ class Overlay(Gtk.Application):
             for x in {old, self.pic and self.pic.get_xid()} - {None}: run("wmctrl", "-ic", hex(x))
             subprocess.Popen(["firefox", f"https://www.youtube.com/watch?v={vid}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             if not wait(lambda: late() or page(), 25) or late(): return False
-            pause = 2.5; stay.back()
-            for _ in range(3):                                             # browsers don't start sound in a new tab by themselves, so press YouTube's play key (K)
+            stay.back(); let_play(page, playing, late); pause = .3
+            for _ in range(3):                                             # if that came too late, press YouTube's play key (K)
                 if wait(lambda: late() or playing(), pause): break
                 x = page()
                 if x and active() != x: run("wmctrl", "-ia", hex(x)); wait(lambda: active() == x, 1.5)
                 if x and active() == x: time.sleep(.1); press_keys(0x6b); time.sleep(.15); stay.back(); pause = 5      # long enough that a slow start isn't paused again
             if late() or not wait(playing, 3): return False
             if self.inside:
-                n = browser_of(bus); time.sleep(.6)
-                if not late() and toggle_pip(bus, n, stay): small = windows(n.split(".")[3])[1]; small and self.inside == "here" and GLib.idle_add(self.dock, small[0])
+                n = pop_out(bus, stay, late)
+                if n and not late(): small = windows(n.split(".")[3])[1]; small and self.inside == "here" and GLib.idle_add(self.dock, small[0])
             return True
         def work():
             ok = False
