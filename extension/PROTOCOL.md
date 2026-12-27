@@ -19,10 +19,11 @@ Both sides check every message: a video ID matches `^[A-Za-z0-9_-]{11}$`, number
   - `tab`, `id`, `title`, `channel`
   - `playing`, `ended`, `live`, `ad`, `muted`, `pip` (its picture is in its own window), `canNext`, `canPrevious`: true or false
   - `time`, `duration` (0: unknown), `rate` (0.25 to 2; other values are possible if the page set them), `volume` (0 to 1)
-  - `captions`: true, false, or null if the video has none
+  - `captions`: true, false, or null if the video has none. `caption`: the words shown right now, with line breaks, because Chrome's picture-in-picture leaves them out
+  - `list`: it is part of a playlist
 - `{type: "none"}` when no YouTube video is open.
-- `{type: "key", title}`: the page needs one real key press, because browsers start sound or picture-in-picture only after one. Press **q** in the browser window whose title contains `title`; it need not be the active window if the system can do that. The page swallows that key. Repeated every 0.6 s, for up to 6 s, until it worked.
-- `{type: "done", n, ok, error?}` answers a request that had an `n`, once it is finished. Errors: `invalid`, `unknown`, `no video`, `no key` (none arrived in time), `unsupported` (Firefox has no picture-in-picture for extensions: use its own shortcut), `failed`.
+- `{type: "key", title, n?}`: the page needs one real key press, because browsers start sound or picture-in-picture only after one. Press **q** in the browser window whose title contains `title`; it need not be the active window if the system can do that. The page swallows that key. `n` is the request it belongs to. Repeated every 0.6 s, for up to 6 s, until it worked.
+- `{type: "done", n, ok, error?}` answers a request that had an `n`, once it is finished. Errors: `invalid`, `unknown`, `no video`, `no key` (none arrived in time), `gone` (the page was left meanwhile), `unsupported` (Firefox has no picture-in-picture for extensions: use its own shortcut), `failed`.
 
 ## Pop-out to extension
 
