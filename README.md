@@ -17,7 +17,7 @@ For Linux Mint, or another Debian or Ubuntu system, with X11, PipeWire, and Fire
 
 **With the setup file**
 
-1. Get `YouTubePopout-Setup` (69 MB, most of it sounds). While this repository is private and has no downloads, make it yourself with `./make-setup.sh`; it lands in `dist/` and can be copied to another PC.
+1. Download `YouTubePopout-Setup` (69 MB, most of it sounds) from the [latest release](https://github.com/Mug-Costanza/youtube-popout/releases/latest). `./make-setup.sh` makes the same file from the source.
 2. Right-click it, Properties, Permissions, and allow it to run as a program. A download loses that permission; a copy on a USB stick may too.
 3. Double-click it and choose Run. If something is missing, it asks before installing that, and your password is needed only then.
 
