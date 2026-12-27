@@ -1,0 +1,28 @@
+# YouTube pop-out for Linux
+
+A small always-on-top player that floats over everything and controls the video or song playing in Firefox.
+
+- Play, pause, skip, volume, and a YouTube search that replaces the current video
+- Firefox's picture-in-picture video sits inside the pop-out; move and resize them as one
+- Suggested videos when one ends
+- Mixer: bass, mids, voices, treble, balance, reverb, lo-fi
+- Two background sounds at once (rain, ocean, coffee shop, white noise...), with or without music
+- Dims, shifts and hides itself to protect OLED screens
+
+## Install
+
+Made for Linux Mint (Cinnamon, X11) with PipeWire and Firefox.
+
+    ./install.sh
+
+Then run `music-overlay`, and bind it to a key. `music-overlay skip 10`, `music-overlay do PlayPause`, `music-overlay tab`
+and `music-overlay pip` work as shortcuts too. The comment at the top of `bin/music-overlay` explains the rest.
+
+## Sounds
+
+The recordings (69 MB) aren't in this repo yet; without them the list has white, pink and brown noise, plus your own files from
+`~/Music/Background sounds` (ogg, opus, mp3, flac, wav). `sounds/CREDITS.txt` names the authors and licences of the recordings.
+
+## The other version
+
+[Popout Player](https://github.com/Mug-Costanza/popout-player) is a separate app that doesn't need Firefox.

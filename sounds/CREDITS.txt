@@ -1,0 +1,113 @@
+Background sounds: where the recordings come from
+
+All were shortened, levelled to the same loudness and saved as Ogg Vorbis, 48 kHz stereo. Mono recordings were made stereo by playing another part of the same recording in the right ear.
+White, pink and brown noise are made by ambience-player itself.
+
+Nature/Crickets at night.ogg
+  "(834 AB) Night crickets only", author: Piotrek Zyla (radio aporee)
+  Licence: public domain (Public Domain Mark 1.0), https://creativecommons.org/publicdomain/mark/1.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_51783_62256
+  Edited: shortened, levelled, low rumble filtered out
+
+Nature/Fireplace.ogg
+  "fireplace", author: Hoerma (radio aporee)
+  Licence: public domain (Public Domain Mark 1.0), https://creativecommons.org/publicdomain/mark/1.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_51595_58876
+  Edited: shortened, levelled, low rumble filtered out
+
+Nature/Forest birds.ogg
+  "The forest", author: Vincent Duseigne (radio aporee)
+  Licence: CC BY 3.0, https://creativecommons.org/licenses/by/3.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_36556_41904
+  Edited: shortened, levelled, low rumble filtered out
+
+Nature/Wind in the trees.ogg
+  "Wind in the trees", author: Vincent Duseigne (radio aporee)
+  Licence: CC BY 3.0, https://creativecommons.org/licenses/by/3.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_38438_43943
+  Edited: shortened, levelled, low rumble filtered out
+
+Places/Airplane cabin.ogg  (a faint electronic whistle at 4 kHz was filtered out)
+  "in the Ryanair plane", author: alas23/sala (radio aporee)
+  Licence: Public Domain Mark 1.0 (stated on its page)
+  Page: https://archive.org/details/aporee_56115_64162
+
+Places/Airport.ogg
+  "Airport Marrakesch-Menara - great hall ambience, ground floor", author: udo noll (radio aporee)
+  Licence: CC BY 3.0, https://creativecommons.org/licenses/by/3.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_21886_25432
+
+Places/City.ogg
+  "Noisy street ambience, rainy day.", author: Flavien Gillié (radio aporee)
+  Licence: public domain (Public Domain Mark 1.0), https://creativecommons.org/publicdomain/mark/1.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_66638_82743
+  Edited: shortened, levelled, low rumble filtered out
+
+Places/Coffee shop.ogg
+  "busy afternoon at a cafe", author: maciej janasik (radio aporee)
+  Licence: public domain (Public Domain Mark 1.0), https://creativecommons.org/publicdomain/mark/1.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_20130_23438
+  Edited: shortened, levelled, low rumble filtered out
+
+Places/Fan.ogg
+  "floor fan", author: maciej janasik (radio aporee)
+  Licence: public domain (Public Domain Mark 1.0), https://creativecommons.org/publicdomain/mark/1.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_13045_15275
+  Edited: shortened, levelled, low rumble filtered out
+
+Places/Train ride.ogg
+  "(823) Old train on clickety-clack tracks", author: Piotrek Zyla (radio aporee)
+  Licence: public domain (Public Domain Mark 1.0), https://creativecommons.org/publicdomain/mark/1.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_54431_62262
+  Edited: shortened, levelled, low rumble filtered out
+
+Rain/Heavy rain on a car.ogg
+  "Santa Cruz - Heavy rain at the beach (recorded inside a parked car)", author: GB (radio aporee)
+  Licence: public domain (Public Domain Mark 1.0), https://creativecommons.org/publicdomain/mark/1.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_51774_59139
+  Edited: shortened, levelled, low rumble filtered out
+
+Rain/Rain on a car window.ogg
+  "Poslušanje dežja v avtu (listening to rain inside the car)", author: Gregor Gatej (radio aporee)
+  Licence: public domain (Public Domain Mark 1.0), https://creativecommons.org/publicdomain/mark/1.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_36864_42245
+  Edited: shortened, levelled, low rumble filtered out
+
+Rain/Rain on a tent.ogg
+  "The rain knocks on the roof of the tent", author: Nikolaj Terent'ev (radio aporee)
+  Licence: CC BY 3.0, https://creativecommons.org/licenses/by/3.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_24947_28941
+  Edited: shortened, levelled, low rumble filtered out
+
+Rain/Soft rain.ogg
+  "Light Rain", author: Felix Blume (radio aporee)
+  Licence: public domain (Public Domain Mark 1.0), https://creativecommons.org/publicdomain/mark/1.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_48133_54753
+  Edited: shortened, levelled, low rumble filtered out
+
+Rain/Summer downpour.ogg
+  "Šmiti, Latvia, balcony, heavy rain", author: alas23/sala (radio aporee)
+  Licence: public domain (Public Domain Mark 1.0), https://creativecommons.org/publicdomain/mark/1.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_61123_70270
+  Edited: shortened, levelled, low rumble filtered out
+
+Rain/Thunderstorm.ogg
+  "Thunder and rain during summer in South of France", author: Felix Blume (radio aporee)
+  Licence: public domain (Public Domain Mark 1.0), https://creativecommons.org/publicdomain/mark/1.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_41035_46829
+  Under it, quieter: "Šmiti, Latvia, balcony, heavy rain", author: alas23/sala (radio aporee)
+  Licence: public domain (Public Domain Mark 1.0), https://creativecommons.org/publicdomain/mark/1.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_61123_70270
+  Edited: shortened, levelled, low rumble filtered out, mixed
+
+Water/Mountain stream.ogg
+  "Water Stream between H011 & H012", author: AK IN KK - Nature Field Recording HK (radio aporee)
+  Licence: CC BY 3.0, https://creativecommons.org/licenses/by/3.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_49296_56189
+  Edited: shortened, levelled, low rumble filtered out
+
+Water/Ocean waves.ogg
+  "pacific ocean, waves", author: udo noll (radio aporee)
+  Licence: CC BY 3.0, https://creativecommons.org/licenses/by/3.0/ (stated on its page)
+  Page: https://archive.org/details/aporee_30626_35232
+  Edited: shortened, levelled, low rumble filtered out

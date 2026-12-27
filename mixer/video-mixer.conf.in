@@ -1,0 +1,64 @@
+# Sound mixer for the YouTube pop-out (~/.local/bin/music-overlay), run by video-mixer.service.
+# The pop-out sends the browser's sound through it and changes the values below while it plays.
+context.properties = { log.level = 2 }
+context.spa-libs = { audio.convert.* = audioconvert/libspa-audioconvert  support.* = support/libspa-support }
+context.modules = [
+  { name = libpipewire-module-rt args = { nice.level = -11 } flags = [ ifexists nofail ] }
+  { name = libpipewire-module-protocol-native }
+  { name = libpipewire-module-client-node }
+  { name = libpipewire-module-adapter }
+  { name = libpipewire-module-filter-chain
+    args = {
+      node.description = "Video mixer"
+      media.name = "Video mixer"
+      filter.graph = {
+        nodes = [
+          { type = builtin name = pre_l label = linear control = { "Mult" = 1.0 "Add" = 0.0 } }
+          { type = builtin name = bass_l label = bq_lowshelf control = { "Freq" = 110 "Q" = 0.7 "Gain" = 0.0 } }
+          { type = builtin name = mids_l label = bq_peaking control = { "Freq" = 500 "Q" = 0.8 "Gain" = 0.0 } }
+          { type = builtin name = voice_l label = bq_peaking control = { "Freq" = 2800 "Q" = 0.8 "Gain" = 0.0 } }
+          { type = builtin name = treble_l label = bq_highshelf control = { "Freq" = 8000 "Q" = 0.7 "Gain" = 0.0 } }
+          { type = builtin name = thin_l label = bq_highpass control = { "Freq" = 0 "Q" = 0.7 } }
+          { type = builtin name = dull_l label = bq_lowpass control = { "Freq" = 24000 "Q" = 0.8 } }
+          { type = builtin name = room_l label = convolver config = { filename = "@HOME@/.local/share/music-overlay/sounds/reverb.wav" channel = 0 gain = 0.05075 } }
+          { type = builtin name = out_l label = mixer control = { "Gain 1" = 1.0 "Gain 2" = 0.0 } }
+          { type = builtin name = pre_r label = linear control = { "Mult" = 1.0 "Add" = 0.0 } }
+          { type = builtin name = bass_r label = bq_lowshelf control = { "Freq" = 110 "Q" = 0.7 "Gain" = 0.0 } }
+          { type = builtin name = mids_r label = bq_peaking control = { "Freq" = 500 "Q" = 0.8 "Gain" = 0.0 } }
+          { type = builtin name = voice_r label = bq_peaking control = { "Freq" = 2800 "Q" = 0.8 "Gain" = 0.0 } }
+          { type = builtin name = treble_r label = bq_highshelf control = { "Freq" = 8000 "Q" = 0.7 "Gain" = 0.0 } }
+          { type = builtin name = thin_r label = bq_highpass control = { "Freq" = 0 "Q" = 0.7 } }
+          { type = builtin name = dull_r label = bq_lowpass control = { "Freq" = 24000 "Q" = 0.8 } }
+          { type = builtin name = room_r label = convolver config = { filename = "@HOME@/.local/share/music-overlay/sounds/reverb.wav" channel = 1 gain = 0.05075 } }
+          { type = builtin name = out_r label = mixer control = { "Gain 1" = 1.0 "Gain 2" = 0.0 } }
+        ]
+        links = [
+          { output = "pre_l:Out" input = "bass_l:In" }
+          { output = "bass_l:Out" input = "mids_l:In" }
+          { output = "mids_l:Out" input = "voice_l:In" }
+          { output = "voice_l:Out" input = "treble_l:In" }
+          { output = "treble_l:Out" input = "thin_l:In" }
+          { output = "thin_l:Out" input = "dull_l:In" }
+          { output = "dull_l:Out" input = "room_l:In" }
+          { output = "dull_l:Out" input = "out_l:In 1" }
+          { output = "room_l:Out" input = "out_l:In 2" }
+          { output = "pre_r:Out" input = "bass_r:In" }
+          { output = "bass_r:Out" input = "mids_r:In" }
+          { output = "mids_r:Out" input = "voice_r:In" }
+          { output = "voice_r:Out" input = "treble_r:In" }
+          { output = "treble_r:Out" input = "thin_r:In" }
+          { output = "thin_r:Out" input = "dull_r:In" }
+          { output = "dull_r:Out" input = "room_r:In" }
+          { output = "dull_r:Out" input = "out_r:In 1" }
+          { output = "room_r:Out" input = "out_r:In 2" }
+        ]
+        inputs = [ "pre_l:In" "pre_r:In" ]
+        outputs = [ "out_l:Out" "out_r:Out" ]
+      }
+      audio.channels = 2
+      audio.position = [ FL FR ]
+      capture.props = { node.name = "video_mixer" media.class = Audio/Sink priority.session = 0 priority.driver = 0 }
+      playback.props = { node.name = "video_mixer_out" application.name = "Video mixer" node.passive = true state.restore-props = false state.restore-target = false }
+    }
+  }
+]
