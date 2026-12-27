@@ -300,7 +300,7 @@ function heartbeat() {
   if (want.dim !== dim) { dim = want.dim; say('level', { dim }); }
   if (want.shift && !sizing.active) { shifted = at; stepAt = (stepAt + 1) % layout.SHIFTS.length; settle(); }
 }
-function onTop() { win.setAlwaysOnTop(settings.onTop, 'floating'); if (!windows) win.setVisibleOnAllWorkspaces(true); }
+function onTop() { win.setAlwaysOnTop(settings.onTop, 'floating'); helper.top(settings.onTop); if (!windows) win.setVisibleOnAllWorkspaces(true); }
 
 let problems = {};
 function setShortcuts() { problems = shortcuts.apply(globalShortcut, settings.shortcuts, act); }

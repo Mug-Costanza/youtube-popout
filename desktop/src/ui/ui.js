@@ -42,6 +42,8 @@ function show(s) {
   for (const id of ['tab', 'pip', 'play', 'speed', 'speaker', 'volume']) $(id).disabled = !s.id;
   $('captions').disabled = !s.id || s.captions === null;
   for (const [id, on] of [['captions', s.captions], ['pip', s.pip]]) $(id).classList.toggle('on', on === true);
+  const words = s.picture ? s.caption ?? '' : '';
+  if ($('caption').textContent !== words) $('caption').replaceChildren(...(words ? [Object.assign(document.createElement('span'), { textContent: words })] : []));
   $('speed').textContent = `${s.rate ?? 1}×`;
   for (const b of $('speed-panel').children) b.setAttribute('aria-pressed', String(Number(b.dataset.rate) === s.rate));
   setIcon($('play'), s.playing ? 'pause' : 'play');
