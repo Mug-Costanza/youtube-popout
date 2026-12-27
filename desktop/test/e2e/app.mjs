@@ -157,6 +157,14 @@ const PARTS = {
     await shot('7-ideas');
     await click('#away');
     assert.equal(await visible('#ideas'), false, 'dismissed');
+    await click('#more');
+    assert.equal(await visible('#again'), true, 'a way to bring them back');
+    await shot('7-again');
+    await click('#again');
+    await until('them again', () => js("document.querySelectorAll('#ideas .video').length === 4"), 5);
+    assert.equal(await visible('#more-panel'), false, 'the menu closes');
+    await click('#away');
+    assert.equal(await visible('#ideas'), false, 'dismissed again');
     await js("window.popout.call('set', { after: 'off' })");
     await sleep(300);
     assert.equal(await visible('#ideas .video'), false);

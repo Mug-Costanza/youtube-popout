@@ -88,10 +88,11 @@ function show() {
   const v = video();
   if (v?.id !== shownVideo) { shownVideo = v?.id ?? null; for (const k of Object.keys(held)) delete held[k]; if (ideas.id !== shownVideo) ideas = { id: null, list: [], loading: null, away: false }; }
   const open = pictureOpen();
-  const suggest = !!v?.ended && !ideas.away && wantsIdeas(open);
+  const ready = !!v?.ended && wantsIdeas(open) && ideas.id === v.id;
+  const suggest = ready && !ideas.away;
   if (v && settings.after !== 'off' && (v.ended || !v.live && v.duration && v.duration - v.time < 60)) look(v.id);
   setPicture(open && settings.inside);
-  say('state', { ...v, connected: link?.count ?? 0, browser: BROWSERS[link?.current?.browser] ?? '', picture, pip: open || !!v?.pip, ideas: suggest && ideas.id === v.id ? ideas.list.slice(0, 4) : [] });
+  say('state', { ...v, connected: link?.count ?? 0, browser: BROWSERS[link?.current?.browser] ?? '', picture, pip: open || !!v?.pip, ideas: suggest ? ideas.list.slice(0, 4) : [], dismissed: ready && ideas.away && ideas.list.length > 0 });
   if (suggest && ideas.list.length && said !== v.id) { said = v.id; touch(); } // not dimmed from the start
 }
 let said = null;
@@ -203,6 +204,7 @@ const ACTIONS = {
   pip: () => { if (video()) ask({ type: 'do', action: 'pip', on: !video().pip }, { key: true }); },
   tab: () => simple('tab'),
   dismiss: () => { ideas.away = true; show(); },
+  again: () => { ideas.away = false; show(); }, // the dismissed suggestions
   search: () => { reveal(); win.focus(); say('open', 'search'); },
   show: () => { if (win.isVisible()) hide(); else reveal(); },
   close: () => hide(),
