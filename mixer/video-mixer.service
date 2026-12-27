@@ -1,0 +1,11 @@
+[Unit]
+Description=Sound mixer for the YouTube pop-out (bass, mids, voices, treble, balance)
+After=pipewire.service wireplumber.service
+BindsTo=pipewire.service
+[Service]
+ExecStart=/usr/bin/pipewire -c %h/.config/pipewire/video-mixer.conf
+ExecStartPost=-%h/.local/bin/music-overlay mix
+Restart=on-failure
+RestartSec=2
+[Install]
+WantedBy=pipewire.service
