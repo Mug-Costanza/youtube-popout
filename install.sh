@@ -8,6 +8,7 @@ python3 -c 'import gi, cairo; gi.require_version("Gtk", "3.0"); from gi.reposito
 [ -n "$missing" ] && { echo "Missing:$missing"; echo "On Mint or Ubuntu: sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 pulseaudio-utils g++ libpulse-dev libsndfile1"; exit 1; }
 mkdir -p ~/.local/bin "$share" ~/.config/pipewire ~/.config/systemd/user
 g++ -O2 -o "$share/ambience-player.new" sounds/ambience-player.cpp -lpulse-simple -lpulse -l:libsndfile.so.1 && mv "$share/ambience-player.new" "$share/ambience-player"
+g++ -std=c++17 -O2 -shared -fPIC -fvisibility=hidden -o "$share/../limiter.so.new" mixer/limiter.cpp && mv "$share/../limiter.so.new" "$share/../limiter.so"
 cp sounds/ambience.py sounds/reverb.wav sounds/CREDITS.txt "$share/"
 [ -d sounds/library ] && cp -r sounds/library "$share/"
 install -m 755 bin/music-overlay ~/.local/bin/music-overlay

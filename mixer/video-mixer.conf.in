@@ -14,7 +14,8 @@ context.modules = [
       filter.graph = {
         nodes = [
           { type = builtin name = pre_l label = linear control = { "Mult" = 1.0 "Add" = 0.0 } }
-          { type = builtin name = bass_l label = bq_lowshelf control = { "Freq" = 110 "Q" = 0.7 "Gain" = 0.0 } }
+          { type = builtin name = sub_l label = bq_lowshelf control = { "Freq" = 50 "Q" = 0.7 "Gain" = 0.0 } }
+          { type = builtin name = bass_l label = bq_peaking control = { "Freq" = 110 "Q" = 0.9 "Gain" = 0.0 } }
           { type = builtin name = mids_l label = bq_peaking control = { "Freq" = 500 "Q" = 0.8 "Gain" = 0.0 } }
           { type = builtin name = voice_l label = bq_peaking control = { "Freq" = 2800 "Q" = 0.8 "Gain" = 0.0 } }
           { type = builtin name = treble_l label = bq_highshelf control = { "Freq" = 8000 "Q" = 0.7 "Gain" = 0.0 } }
@@ -23,7 +24,8 @@ context.modules = [
           { type = builtin name = room_l label = convolver config = { filename = "@HOME@/.local/share/music-overlay/sounds/reverb.wav" channel = 0 gain = 0.05075 } }
           { type = builtin name = out_l label = mixer control = { "Gain 1" = 1.0 "Gain 2" = 0.0 } }
           { type = builtin name = pre_r label = linear control = { "Mult" = 1.0 "Add" = 0.0 } }
-          { type = builtin name = bass_r label = bq_lowshelf control = { "Freq" = 110 "Q" = 0.7 "Gain" = 0.0 } }
+          { type = builtin name = sub_r label = bq_lowshelf control = { "Freq" = 50 "Q" = 0.7 "Gain" = 0.0 } }
+          { type = builtin name = bass_r label = bq_peaking control = { "Freq" = 110 "Q" = 0.9 "Gain" = 0.0 } }
           { type = builtin name = mids_r label = bq_peaking control = { "Freq" = 500 "Q" = 0.8 "Gain" = 0.0 } }
           { type = builtin name = voice_r label = bq_peaking control = { "Freq" = 2800 "Q" = 0.8 "Gain" = 0.0 } }
           { type = builtin name = treble_r label = bq_highshelf control = { "Freq" = 8000 "Q" = 0.7 "Gain" = 0.0 } }
@@ -31,9 +33,11 @@ context.modules = [
           { type = builtin name = dull_r label = bq_lowpass control = { "Freq" = 24000 "Q" = 0.8 } }
           { type = builtin name = room_r label = convolver config = { filename = "@HOME@/.local/share/music-overlay/sounds/reverb.wav" channel = 1 gain = 0.05075 } }
           { type = builtin name = out_r label = mixer control = { "Gain 1" = 1.0 "Gain 2" = 0.0 } }
+          { type = ladspa name = limit plugin = "@HOME@/.local/share/music-overlay/limiter.so" label = popout_limiter }
         ]
         links = [
-          { output = "pre_l:Out" input = "bass_l:In" }
+          { output = "pre_l:Out" input = "sub_l:In" }
+          { output = "sub_l:Out" input = "bass_l:In" }
           { output = "bass_l:Out" input = "mids_l:In" }
           { output = "mids_l:Out" input = "voice_l:In" }
           { output = "voice_l:Out" input = "treble_l:In" }
@@ -42,7 +46,8 @@ context.modules = [
           { output = "dull_l:Out" input = "room_l:In" }
           { output = "dull_l:Out" input = "out_l:In 1" }
           { output = "room_l:Out" input = "out_l:In 2" }
-          { output = "pre_r:Out" input = "bass_r:In" }
+          { output = "pre_r:Out" input = "sub_r:In" }
+          { output = "sub_r:Out" input = "bass_r:In" }
           { output = "bass_r:Out" input = "mids_r:In" }
           { output = "mids_r:Out" input = "voice_r:In" }
           { output = "voice_r:Out" input = "treble_r:In" }
@@ -51,9 +56,11 @@ context.modules = [
           { output = "dull_r:Out" input = "room_r:In" }
           { output = "dull_r:Out" input = "out_r:In 1" }
           { output = "room_r:Out" input = "out_r:In 2" }
+          { output = "out_l:Out" input = "limit:In L" }
+          { output = "out_r:Out" input = "limit:In R" }
         ]
         inputs = [ "pre_l:In" "pre_r:In" ]
-        outputs = [ "out_l:Out" "out_r:Out" ]
+        outputs = [ "limit:Out L" "limit:Out R" ]
       }
       audio.channels = 2
       audio.position = [ FL FR ]

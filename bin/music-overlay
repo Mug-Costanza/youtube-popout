@@ -4,7 +4,7 @@
 "music-overlay do PlayPause" (or Next, Previous) presses that button;
 "music-overlay tab" shows the browser tab that is playing; "music-overlay pip" opens or closes its picture-in-picture.
 Controls whatever is playing (YouTube in Firefox, for example) through MPRIS. Drag to move.
-The sliders button opens bass, mids, voices, treble, balance, reverb and lo-fi for everything that browser plays: its sound then goes through video-mixer.service,
+The sliders button opens sub, bass, mids, voices, treble, balance, reverb and lo-fi for everything that browser plays: its sound then goes through video-mixer.service,
 a PipeWire filter ("Video mixer"), and back to the normal route when all are at zero. "music-overlay mix" sends the saved values to that filter.
 Background sounds (rain, waves, a coffee shop...) are in ~/.local/share/music-overlay/sounds/ambience.py; they play while something else does, or always with "Play without music" on.
 The volume slider changes only that song's own sound stream (with pactl), never the whole computer.
@@ -266,12 +266,14 @@ def close_tab(row, k, w):
 
 # --- sound mixing: a PipeWire filter that the browser's sound is sent through (video-mixer.service)
 MIXER, UNIT = "video_mixer", "video-mixer.service"
-BANDS = [("bass", "Bass"), ("mids", "Mids"), ("voice", "Voices"), ("treble", "Treble"), ("balance", "Balance"), ("reverb", "Reverb"), ("lofi", "Lo-fi")]     # decibels; balance is -10 (left) to 10 (right); the last two 0 to 10
+BANDS = [("sub", "Sub"), ("bass", "Bass"), ("mids", "Mids"), ("voice", "Voices"), ("treble", "Treble"), ("balance", "Balance"), ("reverb", "Reverb"), ("lofi", "Lo-fi")]; TONE = [b for b, _ in BANDS[:5]]     # decibels; balance is -10 (left) to 10 (right); the last two 0 to 10
 sys.path.insert(0, os.path.expanduser("~/.local/share/music-overlay/sounds")); import ambience
-PRESETS = [("Normal", {}), ("Bass", {"bass": 7, "treble": 1}), ("Voices", {"bass": -5, "mids": -1, "voice": 5, "treble": 1}), ("Night", {"bass": -9, "mids": 1, "voice": 3, "treble": -3}), ("Lo-fi", {"bass": 3, "reverb": 3, "lofi": 6})]
+PRESETS = [("Normal", {}), ("Bass", {"sub": 6, "bass": 6, "treble": 1}), ("Voices", {"sub": -7, "bass": -5, "mids": -1, "voice": 5, "treble": 1}), ("Night", {"sub": -10, "bass": -7, "mids": 1, "voice": 3, "treble": -3}), ("Lo-fi", {"sub": 2, "bass": 3, "reverb": 3, "lofi": 6})]
 def saved_mix():
-    try: m = json.load(open(STATE)).get("mix", {}); return {k: max(-12., min(float(m.get(k, 0)), 12.)) for k in [b for b, _ in BANDS] + ["pre"]}
-    except (OSError, ValueError, TypeError, AttributeError): return dict.fromkeys([b for b, _ in BANDS] + ["pre"], 0.)
+    try:
+        m = json.load(open(STATE)).get("mix", {}); m.setdefault("sub", m.get("bass", 0))      # saved before there was a sub slider: bass moved both
+        return {k: max(-12., min(float(m.get(k, 0)), 12.)) for k, _ in BANDS}
+    except (OSError, ValueError, TypeError, AttributeError): return {k: 0. for k, _ in BANDS}
 def send_mix(mix, tries=1):
     """Give the filter its values. False if it isn't running."""
     for n in range(tries):
@@ -281,7 +283,7 @@ def send_mix(mix, tries=1):
     if not node: return False
     side = {"l": min(1, 1 - mix["balance"] / 10), "r": min(1, 1 + mix["balance"] / 10)}; values = []; rev, lo = max(0, min(mix["reverb"], 10)), max(0, min(mix["lofi"], 10))
     low, high = (20 * 8 ** ((lo - 1) / 9), 14000 * (2500 / 14000) ** ((lo - 1) / 9)) if lo else (0, 24000)      # lo-fi keeps only what is between these; 0 and 24000 = everything
-    for c in "lr": values += [f'"pre_{c}:Mult" {max(0, side[c]) * 10 ** (mix["pre"] / 20):.4f}'] + [f'"{b}_{c}:Gain" {mix[b]:.2f}' for b, _ in BANDS[:4]] + [f'"thin_{c}:Freq" {low:.1f}', f'"dull_{c}:Freq" {high:.1f}', f'"out_{c}:Gain 1" {1 - .045 * rev:.3f}', f'"out_{c}:Gain 2" {.05 * rev:.3f}']
+    for c in "lr": values += [f'"pre_{c}:Mult" {max(0, side[c]):.4f}'] + [f'"{b}_{c}:Gain" {mix[b]:.2f}' for b in TONE] + [f'"thin_{c}:Freq" {low:.1f}', f'"dull_{c}:Freq" {high:.1f}', f'"out_{c}:Gain 1" {1 - .045 * rev:.3f}', f'"out_{c}:Gain 2" {.05 * rev:.3f}']
     run("pw-cli", "s", str(node), "Props", "{ params = [ " + " ".join(values) + " ] }"); return True
 def route(app, through):
     """Send all of this browser's sound through the filter, or back to normal. Its later sounds follow by themselves: the sound system remembers it."""
@@ -618,8 +620,7 @@ class Overlay(Gtk.Application):
         self.mix.update({k: float(v) for k, v in new.items()}); self.show_mix()
         if any(k in new for k, _ in BANDS): self.push_mix()
     def push_mix(self):
-        """Apply the values in the background; while that runs, only the newest ones wait."""
-        room = 60 * math.log10(max(self.level, .01)); self.mix["pre"] = round(-max(0, max(self.mix[b] for b, _ in BANDS[:4]) + .3 * self.mix["reverb"] + room), 1)   # turn down first if a boost would distort
+        """Apply the values in the background; while that runs, only the newest ones wait. Nothing is turned down for a boost: the limiter at the end of the filter catches what would distort."""
         if self.mixing: self.again = True; return
         self.mixing = True; self.again = False; mix = dict(self.mix); app = self.name.split(".")[3].lower() if self.name else None
         def work():
@@ -817,7 +818,7 @@ class Overlay(Gtk.Application):
         if self.sizing: pic = self.pic; self.pic = None; self.end_sizing(); self.pic = pic
         run("wmctrl", "-ir", hex(xid), "-b", "add,above,sticky"); run("xprop", "-id", hex(xid), "-remove", "_NET_WM_WINDOW_OPACITY"); self.watch_pic = Watch(xid, self.follow)
         self.origin = self.origin or self.home; w = self.sizes["video"]; h = round(w * at[3] / at[2]); self.box.set_size_request(-1, -1); self.spot = (*at[:2], w, h); self.asked = GLib.get_monotonic_time() / 1e6
-        self.img.hide(); self.video.show(); self.video.set_size_request(w, h); GLib.timeout_add(500, self.follow)
+        self.img.hide(); self.video.show(); self.video.set_size_request(w, h); self.win.resize(1, 1); GLib.timeout_add(500, self.follow)
         if self.grid.get_visible(): self.offer(self.shown)
         return False
     def undock(self):
@@ -834,11 +835,11 @@ class Overlay(Gtk.Application):
         self.home = (max(m.x, min(self.home[0], m.x + m.width - W - 14)), max(m.y, min(self.home[1], m.y + m.height - H - 14))); self.settle()
         if self.cover_box.get_visible() and self.filled != tuple(self.spot[2:]): self.fill()
         self.win.queue_draw(); return False
-    # --- resizing: drag either bottom corner, or any edge of the video; the opposite side stays still
+    # --- resizing: drag any corner, or any edge of the video; the opposite side stays still
     def grip(self, e):
         """(-1 left or 1 right, -1 top or 1 bottom) of what is under the mouse, 0 for neither."""
         W, H = self.win.get_size()
-        if e.y >= H - GRIP and (e.x < GRIP or e.x > W - GRIP): return (-1 if e.x < GRIP else 1, 1)
+        if (e.y >= H - GRIP or e.y < GRIP) and (e.x < GRIP or e.x > W - GRIP): return (-1 if e.x < GRIP else 1, 1 if e.y >= H - GRIP else -1)
         a = self.video.get_allocation(); x, y = e.x - a.x, e.y - a.y
         if not self.pic or self.cover_box.get_visible() or not (0 <= x < a.width and 0 <= y < a.height): return (0, 0)
         near = lambda at, size, reach: -1 if at < reach else 1 if at >= size - reach else 0
@@ -996,7 +997,6 @@ class Overlay(Gtk.Application):
         self.level = round(min(max(value, 0), 1), 2); self.queue["volume"] = f"{self.level * 100:.0f}%"
         if self.muted and self.level: self.muted = False; self.queue["mute"] = "0"
         self.send()
-        if max(self.mix[b] for b, _ in BANDS[:4]) > 0: self.push_mix()      # a louder video leaves less room for boosts
     def toggle_mute(self, *_):
         if self.stream is None: return
         if not self.muted and self.level <= .005: return self.set_level(self.loud)
