@@ -21,12 +21,12 @@
   function look() {
     const v = find(), d = v && ask("about");
     if (!v || !ID.test(d.id)) return null;
-    const b = box(), cc = captions(), has = shown(cc) && !/unavailable/i.test(cc.title + cc.getAttribute("aria-label")), on = has && cc.getAttribute("aria-pressed") === "true";
+    const b = box(), cc = captions(), has = d.captions === true && !!cc, on = has && cc.getAttribute("aria-pressed") === "true";
     const m = navigator.mediaSession?.metadata, ad = b.classList.contains("ad-showing");
     return {
       id: d.id, title: text(!ad && m?.title || d.title), channel: text(!ad && m?.artist || d.channel), playing: !v.paused && !v.ended, ended: v.ended, live: d.live === true, ad,
-      muted: v.muted, pip: document.pictureInPictureElement === v, canNext: shown(b.querySelector(".ytp-next-button")), canPrevious: shown(b.querySelector(".ytp-prev-button")),
-      time: v.currentTime, duration: Number.isFinite(v.duration) ? v.duration : 0, rate: v.playbackRate, volume: v.volume, captions: has ? on : null,
+      muted: d.muted ?? v.muted, pip: document.pictureInPictureElement === v, canNext: shown(b.querySelector(".ytp-next-button")), canPrevious: shown(b.querySelector(".ytp-prev-button")),
+      time: v.currentTime, duration: Number.isFinite(v.duration) ? v.duration : 0, rate: v.playbackRate, volume: d.volume ?? v.volume, captions: has ? on : null,
       caption: on ? text([...b.querySelectorAll(".caption-visual-line")].map(l => l.textContent).join("\n")) : "", list: new URLSearchParams(location.search).has("list"),
     };
   }
@@ -95,7 +95,7 @@
 
   // --- media events also arrive on time while the tab is in the background; timers there don't
   for (const kind of ["play", "playing", "pause", "ended", "seeked", "ratechange", "volumechange", "timeupdate", "durationchange", "loadedmetadata", "enterpictureinpicture", "leavepictureinpicture"])
-    addEventListener(kind, e => { if (e.target === find()) tell(); }, true);
+    addEventListener(kind, e => { if (e.target === find()) tell(kind === "seeked"); }, true);
   addEventListener("yt-navigate-finish", () => tell());
   addEventListener("pagehide", () => { port?.disconnect(); port = null; });
   addEventListener("pageshow", e => { if (e.persisted) tell(true); });
