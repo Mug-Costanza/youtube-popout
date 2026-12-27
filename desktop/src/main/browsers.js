@@ -27,6 +27,12 @@ const write = (file, data) => { // only what changed: a browser may be reading i
   fs.writeFileSync(file, data);
 };
 
+/** Firefox names the background script differently, and Chrome shows a warning if it finds both; the same as extension/for-firefox.py. */
+function forFirefox(data) {
+  const { key, minimum_chrome_version, ...rest } = JSON.parse(data);
+  return `${JSON.stringify({ ...rest, background: { scripts: ['background.js'] } }, null, 2)}\n`;
+}
+
 /** Puts the helper, the extension and the browsers' files into `folder`. A running program can't be replaced on Windows, so each version of the helper has its own name. */
 export function place(folder, { helper, extension }) {
   const program = fs.readFileSync(helper);
@@ -34,11 +40,12 @@ export function place(folder, { helper, extension }) {
   write(path.join(folder, name), program);
   for (const kind of Object.keys(KEYS)) write(path.join(folder, `${kind}.json`), `${JSON.stringify(manifest(kind, name), null, 1)}\n`);
   for (const f of fs.readdirSync(folder)) if (/^popout-helper-\w+\.exe$/.test(f) && f !== name) { try { fs.rmSync(path.join(folder, f)); } catch { /* still in use */ } }
-  const to = path.join(folder, 'extension');
   const files = fs.readdirSync(extension).filter((f) => /\.(js|json|png|html|css)$/.test(f));
-  for (const f of files) write(path.join(to, f), fs.readFileSync(path.join(extension, f)));
-  for (const f of fs.readdirSync(to)) if (!files.includes(f)) fs.rmSync(path.join(to, f), { recursive: true, force: true });
-  return { program: path.join(folder, name), extension: to };
+  for (const [to, change] of [['extension', (data) => data], ['extension for Firefox', forFirefox]]) {
+    for (const f of files) { const data = fs.readFileSync(path.join(extension, f)); write(path.join(folder, to, f), f === 'manifest.json' ? change(data) : data); }
+    for (const f of fs.readdirSync(path.join(folder, to))) if (!files.includes(f)) fs.rmSync(path.join(folder, to, f), { recursive: true, force: true });
+  }
+  return { program: path.join(folder, name), folder, extension: path.join(folder, 'extension') };
 }
 
 /** Only on Windows. */

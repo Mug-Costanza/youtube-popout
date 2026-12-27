@@ -70,7 +70,7 @@ test('what the browsers get to know', () => {
   try {
     const from = path.join(dir, 'from');
     fs.mkdirSync(from);
-    for (const [f, text] of [['helper.exe', 'one'], ['manifest.json', '{}'], ['page.js', ''], ['PROTOCOL.md', '']]) fs.writeFileSync(path.join(from, f), text);
+    for (const [f, text] of [['helper.exe', 'one'], ['manifest.json', '{"key":"k","name":"n","background":{"service_worker":"background.js"}}'], ['page.js', ''], ['PROTOCOL.md', '']]) fs.writeFileSync(path.join(from, f), text);
     const to = path.join(dir, 'to');
     const first = browsers.place(to, { helper: path.join(from, 'helper.exe'), extension: from });
     fs.writeFileSync(path.join(from, 'helper.exe'), 'two');
@@ -78,6 +78,9 @@ test('what the browsers get to know', () => {
     assert.notEqual(first.program, second.program);
     assert.equal(fs.existsSync(first.program), false);
     assert.deepEqual(fs.readdirSync(second.extension).sort(), ['manifest.json', 'page.js']);
+    const manifest = (f) => JSON.parse(fs.readFileSync(path.join(to, f, 'manifest.json'), 'utf8'));
+    assert.equal(manifest('extension').key, 'k');
+    assert.deepEqual(manifest('extension for Firefox'), { name: 'n', background: { scripts: ['background.js'] } });
     for (const [kind, who] of [['chromium', { allowed_origins: [CHROMIUM] }], ['firefox', { allowed_extensions: [FIREFOX] }]]) {
       assert.deepEqual(JSON.parse(fs.readFileSync(path.join(to, `${kind}.json`), 'utf8')), { name: HOST, description: 'YouTube Pop-out', path: path.basename(second.program), type: 'stdio', ...who });
     }
