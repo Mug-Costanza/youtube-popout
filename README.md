@@ -6,7 +6,7 @@ A small always-on-top player that floats over everything and controls the video 
 - The browser's picture-in-picture video sits inside the pop-out; move and resize them as one
 - Playback speed, and YouTube's captions
 - Keyboard shortcuts you can see and change in the pop-out (Cinnamon)
-- Suggested videos when one ends: after every video, only with or only without picture-in-picture, or never
+- Suggested videos when one ends: always, only when you use picture-in-picture, only when you don't, or never
 - Mixer: sub, bass, mids, voices, treble, balance, reverb, lo-fi
 - Two background sounds at once (rain, ocean, coffee shop, white noise...), with or without music
 - Dims, shifts and hides itself to protect OLED screens
@@ -17,7 +17,7 @@ For Linux Mint, or another Debian or Ubuntu system, with X11, PipeWire, and Fire
 
 **With the setup file**
 
-1. Get `YouTubePopout-Setup` (69 MB, most of it sounds). While this repository is private and has no downloads, make it yourself with `./make-setup.sh`; it lands in `dist/` and can be copied to another PC.
+1. Download `YouTubePopout-Setup` (69 MB, most of it sounds) from the [latest release](https://github.com/Mug-Costanza/youtube-popout/releases/latest). `./make-setup.sh` makes the same file from the source.
 2. Right-click it, Properties, Permissions, and allow it to run as a program. A download loses that permission; a copy on a USB stick may too.
 3. Double-click it and choose Run. If something is missing, it asks before installing that, and your password is needed only then.
 
