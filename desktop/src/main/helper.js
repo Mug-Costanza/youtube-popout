@@ -1,0 +1,57 @@
+// The part of the helper that works on windows: keeps the browser's picture behind the gap in this app's window, and presses the key the
+// extension asks for. See native/helper.c. Without it (on other systems) nothing is ever found and no key is pressed.
+import { spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import readline from 'node:readline';
+
+/** Events: 'picture' ('sure', 'maybe' or null). */
+export class Helper extends EventEmitter {
+  picture = null;
+  #p = null;
+  #gap = '';
+  #ended = false;
+
+  start(program, handle) {
+    let born = Date.now();
+    const go = () => {
+      born = Date.now();
+      const p = this.#p = spawn(program, ['window', String(handle)], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+      p.stdin.on('error', () => {});
+      readline.createInterface({ input: p.stdout }).on('line', (l) => this.#hear(l));
+      const over = () => {
+        if (this.#p !== p) return;
+        this.#p = null;
+        this.#see(null);
+        if (!this.#ended && Date.now() - born > 5000) go(); // not again and again if it can't run at all
+      };
+      p.on('error', (e) => { console.error('helper:', e.message); over(); });
+      p.on('exit', over);
+      if (this.#gap) this.#say(this.#gap);
+    };
+    go();
+  }
+  stop() { this.#ended = true; this.#p?.stdin.end(); }
+
+  /** The gap for the picture, in the window's own measure; null: let go of the picture. */
+  gap(rect) {
+    const line = rect ? `in ${rect.x} ${rect.y} ${rect.width} ${rect.height}` : 'out';
+    if (line === this.#gap) return;
+    this.#gap = line;
+    this.#say(line);
+  }
+  key(title, real) {
+    const units = Buffer.from(title.slice(0, 300), 'utf16le').swap16();
+    this.#say(`key ${real ? 1 : 0} ${units.toString('hex')}`);
+  }
+
+  #say(line) { this.#p?.stdin.write(`${line}\n`); }
+  #hear(line) {
+    const [word, ...rest] = line.split(' ');
+    if (process.env.POPOUT_LOG) console.log('helper:', line);
+    if (word === 'found') this.#see('sure');
+    if (word === 'maybe') this.#see('maybe');
+    if (word === 'gone') this.#see(null);
+    if (word === 'key') this.emit('pressed', rest[1] === '1', rest[2] === '1');
+  }
+  #see(picture) { if (picture !== this.picture) { this.picture = picture; this.emit('picture', picture); } }
+}
