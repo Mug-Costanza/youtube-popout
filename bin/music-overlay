@@ -713,6 +713,7 @@ class Overlay(Gtk.Application):
         gap = Gtk.Overlay(margin_top=8, margin_start=8, margin_end=8, halign=Gtk.Align.CENTER, no_show_all=True); frame.pack_start(gap, False, False, 0)
         self.video = Gtk.DrawingArea(no_show_all=True); gap.add(self.video); self.video.bind_property("visible", gap, "visible", 0)
         self.cover_box = Gtk.Box(name="cover", no_show_all=True); gap.add_overlay(self.cover_box)      # suggestions, on top of the finished video
+        self.wide = 0; w.connect("size-allocate", self.grown)
         w.connect_after("draw", self.cut); self.video.connect("size-allocate", lambda *_: GLib.idle_add(self.fit))
         try: self.sizes.update({k: int(v) for k, v in json.load(open(STATE)).items() if k in self.sizes})
         except (OSError, ValueError, TypeError): pass
@@ -1039,6 +1040,9 @@ class Overlay(Gtk.Application):
         """Stay on the screen at the present size. A menu may push the overlay up or left; once there is room again it goes back to where it was."""
         W, H = self.win.get_size(); want = self.wanted(); m = Gdk.Display.get_default().get_monitor_at_point(*want).get_geometry()
         self.home = (max(m.x, min(want[0], m.x + m.width - W - 14)), max(m.y, min(want[1], m.y + m.height - H - 14))); self.pushed = (want, self.home) if self.home != want else None; self.settle()
+    def grown(self, _w, a):
+        """A song's cover makes the controls wider: stay on the screen."""
+        if a.width != self.wide: self.wide = a.width; GLib.idle_add(lambda: not (self.pic or self.sizing or self.dragging) and self.inside_screen() and False)
     def onscreen(self): self.inside_screen(); self.pic and self.fit()
     def watch(self, vid, title):
         """Open the chosen video in the browser; if a video was showing in here, the new one takes its place."""
