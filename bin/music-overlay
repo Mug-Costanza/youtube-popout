@@ -991,11 +991,16 @@ class Overlay(Gtk.Application):
     # --- suggestions when a video ends
     def build_after(self, frame):
         p = self.after_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, name="mix", no_show_all=True); frame.pack_start(p, False, False, 0); p.add(Gtk.Label(label="When a video ends, show 4 suggested videos:", name="small2", xalign=0)); self.afters = {}
+        b = self.again = Gtk.Button(label="Show the suggestions again", name="preset", margin_bottom=6); b.get_child().show(); b.set_no_show_all(True); b.set_can_focus(False); b.connect("clicked", lambda *_: self.reopen()); p.add(b); p.reorder_child(b, 0)
         for k, text in AFTER: b = self.afters[k] = Gtk.Button(label=text, name="preset", hexpand=True); b.set_can_focus(False); b.connect("clicked", lambda _b, k=k: self.set_after(k)); p.add(b); lit(b, k == self.after)
         [c.show_all() for c in p.get_children()]
-    def show_after(self): self.open_panel(self.after_box, not self.after_box.get_visible())
+    def show_after(self): self.again.set_visible(self.hidden_now()); self.open_panel(self.after_box, not self.after_box.get_visible())
+    def hidden_now(self): return bool(self.offered and self.ideas.get(self.offered) and self.allowed() and not self.cover_box.get_visible() and not self.grid.get_visible())      # the video is over, and its suggestions were hidden
+    def reopen(self):
+        again = self.hidden_now(); self.again.hide(); self.open_panel(self.after_box, False)
+        if again: self.offer(self.ideas[self.offered])
     def set_after(self, k):
-        self.after = k; [lit(b, n == k) for n, b in self.afters.items()]; self.touch(); self.save()
+        self.after = k; [lit(b, n == k) for n, b in self.afters.items()]; self.touch(); self.save(); self.again.hide()
         if self.offered and self.over > 1: self.offer(self.shown) if self.allowed() else self.withdraw()      # a video has just ended: show or hide them right away
     def allowed(self): return self.after in ("both", "pip" if self.pic else "plain")
     def watch_end(self, p):
@@ -1012,7 +1017,7 @@ class Overlay(Gtk.Application):
         old, was = self.last; ended = not playing and old and (vid in (None, old)) and (left < 1.5 or was < 1.5 and (vid is None or left > 1e8 or p.get("Position", 0) < 1e6))
         self.over = getattr(self, "over", 0) + 1 if ended else 0           # twice in a row, so the gap after an advert doesn't count
         if self.over > 1 and self.offered != old and self.ideas.get(old): self.offered = old; self.offer(self.ideas[old])
-        elif not ended and self.offered: self.offered = None; self.withdraw()
+        elif not ended and self.offered: self.offered = None; self.withdraw(); self.again.get_visible() and (self.again.hide(), self.shrink())
     def picks(self, grid, ideas, w, h, lines):
         for c in grid.get_children(): grid.remove(c)
         for n, (vid, title, length, data, *who) in enumerate(ideas):
