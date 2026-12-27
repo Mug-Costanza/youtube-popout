@@ -163,7 +163,7 @@ def tell(*messages):
         X.XSendEvent(d, ctypes.c_ulong(X.XDefaultRootWindow(d)), 0, ctypes.c_long(0x180000), ctypes.byref(e))
     X.XSync(d, 0); X.XCloseDisplay(d)
 class Behind:
-    """While this is open the browser stays beneath the other windows, even when it asks to come forward; afterwards everything is as it was."""
+    """While this is open the browser stays beneath the other windows, even when it asks to come forward; afterward everything is as it was."""
     def __init__(self, browser, before=0): self.browser = browser; self.before = before or active()
     def __enter__(self):
         self.order = [int(x, 16) for x in re.findall(r"0x[0-9a-f]+", run("xprop", "-root", "_NET_CLIENT_LIST_STACKING"))]; self.mine = windows(self.browser)[0]

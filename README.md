@@ -24,7 +24,7 @@ The recordings (69 MB) are in `sounds/library`, and `./install.sh` installs them
 player itself, and you can add your own files in `~/Music/Background sounds` (ogg, opus, mp3, flac, wav).
 
 The recordings come from radio aporee on archive.org and are public domain or [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
-`sounds/CREDITS.txt` names the author, source, licence and edits for each one; keep it with the recordings if you share them.
+`sounds/CREDITS.txt` names the author, source, license and edits for each one; keep it with the recordings if you share them.
 
 ## The other version
 
