@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango
 
 DIM_AFTER, DIM_TO, SHIFT_EVERY, HIDE_AFTER = (float(v) for v in os.environ.get("OVERLAY_TIMES", "8 0.35 60 300").split())   # seconds, opacity, seconds, seconds
 SHIFTS = [(0, 0), (6, 3), (12, 8), (5, 13), (-3, 9), (-9, 14), (-13, 5), (-6, -2), (-11, -9), (-2, -13), (7, -8), (13, -3)]
-VIDEO, NARROW, GRIP, RIM = 480, 380, 20, 16                              # usual width of the video, usual width without it, size of the corner handles, width of the edge of the video that resizes it (as in Firefox)
+VIDEO, NARROW, GRIP, SIDE, RIM = 480, 380, 20, 10, 16                              # usual width of the video, usual width without it, size of the corner handles, width of the sides that resize it, width of the edge of the video that resizes it (as in Firefox)
 STATE = os.path.expanduser("~/.config/music-overlay.json")
 PLAYER, PATH = "org.mpris.MediaPlayer2.Player", "/org/mpris/MediaPlayer2"
 CSS = b"""
@@ -599,7 +599,7 @@ class Overlay(Gtk.Application):
         self.back = btn("back", lambda *_: self.jump(-10)); self.back.set_tooltip_text("Back 10 seconds")
         self.prev = btn("prev", lambda *_: press(self.bus, "Previous", self.name))
         self.build_speeds(frame); self.build_find(frame); self.build_mixer(frame); self.build_keys(frame)
-        for b, part in ((self.finder, self.find), (self.eq, self.panel), (self.pip, self.video)): part.connect("notify::visible", lambda p, _, b=b: lit(b, p.get_visible()))    # lit while its part is open, however it closes
+        for b, part in ((self.finder, self.find), (self.eq, self.panel), (self.pip, self.video), (self.keyer, self.keys_box)): part.connect("notify::visible", lambda p, _, b=b: lit(b, p.get_visible()))    # lit while its part is open, however it closes
         self.grid = Gtk.Grid(column_homogeneous=True, column_spacing=4, row_spacing=2, margin_start=8, margin_end=8, margin_bottom=16, no_show_all=True); frame.pack_start(self.grid, False, False, 0)
         frame.show_all()
 
@@ -700,14 +700,14 @@ class Overlay(Gtk.Application):
     def build_speeds(self, frame):
         p = self.speeds = Gtk.Box(spacing=4, name="mix", no_show_all=True); frame.pack_start(p, False, False, 0); self.rates = {}
         for x in RATES: b = self.rates[x] = Gtk.Button(label=f"{x:g}", name="preset"); b.set_can_focus(False); b.connect("clicked", lambda _b, x=x: self.set_rate(x)); p.pack_start(b, True, True, 0); b.show()
-        self.show_rate()
+        self.show_rate(); p.connect("notify::visible", lambda *_: self.show_rate())
     def show_speeds(self, *_): self.open_panel(self.speeds, not self.speeds.get_visible())
     def open_panel(self, p, on):
         p.set_visible(on); self.touch()
         if on: GLib.timeout_add(80, lambda: self.onscreen() and False)
         else: self.shrink()
     def show_rate(self):
-        self.speed.set_label(f"{self.rate:g}\u00d7"); lit(self.speed, self.rate != 1); [lit(b, x == self.rate) for x, b in self.rates.items()]
+        self.speed.set_label(f"{self.rate:g}\u00d7"); lit(self.speed, self.rate != 1 or self.speeds.get_visible()); [lit(b, x == self.rate) for x, b in self.rates.items()]
     def set_rate(self, new):
         if not self.name or ".firefox" not in self.name or new not in RATES: return
         old, self.rate = self.rate, new; self.ticks = []; self.show_rate(); self.touch(); name, vid = self.name, video_id(self.meta.get("xesam:url", ""))
@@ -1008,12 +1008,14 @@ class Overlay(Gtk.Application):
         self.home = (max(m.x, min(self.home[0], m.x + m.width - W - 14)), max(m.y, min(self.home[1], m.y + m.height - H - 14))); self.settle()
         if self.cover_box.get_visible() and self.filled != tuple(self.spot[2:]): self.fill()
         self.win.queue_draw(); return False
-    # --- resizing: drag any corner, or any edge of the video; the opposite side stays still
+    # --- resizing: drag any corner, either side, or any edge of the video; the opposite side stays still
     def grip(self, e):
         """(-1 left or 1 right, -1 top or 1 bottom) of what is under the mouse, 0 for neither."""
         W, H = self.win.get_size()
         if (e.y >= H - GRIP or e.y < GRIP) and (e.x < GRIP or e.x > W - GRIP): return (-1 if e.x < GRIP else 1, 1 if e.y >= H - GRIP else -1)
+        if e.x < SIDE or e.x >= W - SIDE: return (-1 if e.x < SIDE else 1, 0)      # the whole left and right side, next to the controls too
         a = self.video.get_allocation(); x, y = e.x - a.x, e.y - a.y
+        if self.pic and e.y < a.y: return (0, -1)
         if not self.pic or self.cover_box.get_visible() or not (0 <= x < a.width and 0 <= y < a.height): return (0, 0)
         near = lambda at, size, reach: -1 if at < reach else 1 if at >= size - reach else 0
         side, end = near(x, a.width, RIM), near(y, a.height, RIM)
@@ -1026,14 +1028,14 @@ class Overlay(Gtk.Application):
         W = f.get_preferred_width()[0]; return W, f.get_preferred_height_for_width(W)[0]
     def outline(self, w):
         """Where the overlay is on the screen with that width: the side that isn't dragged stays still."""
-        s = self.sizing; W, H = self.measure(w); gap = (W - w) // 2 if self.pic else 0      # a narrow video is in the middle
-        return (s["left"] - gap if s["side"] >= 0 else s["right"] + gap - W, s["top"] if s["end"] >= 0 else s["bottom"] - H, W, H)
+        s = self.sizing; W, H = self.measure(w)
+        return (s["left"] if s["side"] >= 0 else s["right"] - W, s["top"] if s["end"] >= 0 else s["bottom"] - H, W, H)
     def start_sizing(self, side, end, e, corner):
         (x, y), (W, H) = self.win.get_position(), self.win.get_size(); m = Gdk.Display.get_default().get_monitor_at_point(*self.home).get_geometry()
-        w = self.spot[2] if self.pic else self.box.get_allocated_width(); tall = self.spot[3] / self.spot[2] if self.pic else 0; gap = (W - w) // 2 if self.pic else 0
+        w = self.spot[2] if self.pic else self.box.get_allocated_width(); tall = self.spot[3] / self.spot[2] if self.pic else 0
         if self.pic: most = min(m.width * .9, (m.height - 180 - sum(p.get_allocated_height() for p in (self.panel, self.find, self.speeds, self.keys_box) if p.get_visible())) / tall); least = min(w, 400) if corner else max(120, 80 / tall)      # Firefox's own least size
         else: most = m.width * .6; least = NARROW
-        s = self.sizing = {"side": side, "end": end, "x": e.x_root, "y": e.y_root, "w": w, "tall": tall, "least": math.ceil(least), "most": int(most), "left": x + gap, "right": x + W - gap, "top": y, "bottom": y + H, "now": w, "down": self.spot[1] - y if self.pic else 0}
+        s = self.sizing = {"side": side, "end": end, "x": e.x_root, "y": e.y_root, "w": w, "tall": tall, "least": math.ceil(least), "most": int(most), "left": x, "right": x + W, "top": y, "bottom": y + H, "now": w, "down": self.spot[1] - y if self.pic else 0}
         around = [(x, y, W, H), *map(self.outline, (s["least"], max(s["least"], s["most"])))]      # the canvas: room for every size on the way
         X, Y = min(o[0] for o in around), min(o[1] for o in around); s["canvas"] = (X, Y, max(o[0] + o[2] for o in around) - X, max(o[1] + o[3] for o in around) - Y)
         self.show_size(w); steady(self.win.get_window().get_xid()); self.win.get_window().move_resize(*s["canvas"]); self.win.check_resize()
