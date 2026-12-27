@@ -4,6 +4,8 @@ A small always-on-top player that floats over everything and controls the video 
 
 - Play, pause, skip, volume, and a YouTube search, with suggestions as you type, that replaces the current video
 - Firefox's picture-in-picture video sits inside the pop-out; move and resize them as one
+- Playback speed, and YouTube's captions
+- Keyboard shortcuts you can see and change in the pop-out (Cinnamon)
 - Suggested videos when one ends
 - Mixer: sub, bass, mids, voices, treble, balance, reverb, lo-fi
 - Two background sounds at once (rain, ocean, coffee shop, white noise...), with or without music
@@ -15,7 +17,8 @@ Made for Linux Mint (Cinnamon, X11) with PipeWire and Firefox.
 
     ./install.sh
 
-Then run `music-overlay`, and bind it to a key. `music-overlay skip 10`, `music-overlay do PlayPause`, `music-overlay tab`
+Then run `music-overlay`, and give it a shortcut with its keyboard button. Start Firefox again once: the installer adds a rule to its `userChrome.css`
+that keeps Firefox's own controls off the picture (`python3 firefox/clean-picture.py remove` takes it out). `music-overlay skip 10`, `music-overlay do PlayPause`, `music-overlay tab`
 and `music-overlay pip` work as shortcuts too. The comment at the top of `bin/music-overlay` explains the rest.
 
 ## Sounds
