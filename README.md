@@ -6,7 +6,7 @@ A small always-on-top player that floats over everything and controls the video 
 - The browser's picture-in-picture video sits inside the pop-out; move and resize them as one
 - Playback speed, and YouTube's captions
 - Keyboard shortcuts you can see and change in the pop-out (Cinnamon)
-- Suggested videos when one ends: after every video, only with or only without picture-in-picture, or never
+- Suggested videos when one ends: always, only when you use picture-in-picture, only when you don't, or never
 - Mixer: sub, bass, mids, voices, treble, balance, reverb, lo-fi
 - Two background sounds at once (rain, ocean, coffee shop, white noise...), with or without music
 - Dims, shifts and hides itself to protect OLED screens
