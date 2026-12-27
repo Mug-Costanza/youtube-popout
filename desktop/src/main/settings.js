@@ -1,0 +1,41 @@
+// One plain JSON object. Anything unexpected in the file falls back to the default.
+import fs from 'node:fs';
+import path from 'node:path';
+import { DEFAULT_WIDTH, MIN_WIDTH } from './layout.js';
+
+export const ACTIONS = ['show', 'playpause', 'back', 'forward', 'previous', 'next', 'faster', 'slower', 'captions', 'pip', 'tab'];
+export const AFTER = ['both', 'pip', 'plain', 'off']; // when four videos are suggested at the end of one: always, only with picture-in-picture, only without, never
+
+const number = (low, high, usual) => (v) => (Number.isFinite(v) ? Math.max(low, Math.min(v, high)) : usual);
+const flag = (usual) => (v) => (typeof v === 'boolean' ? v : usual);
+const one = (list) => (v) => (list.includes(v) ? v : list[0]);
+const place = (v) => (Number.isFinite(v) ? Math.round(v) : null);
+const text = (max) => (v) => (typeof v === 'string' && v.length <= max ? v : null);
+const shape = (fields) => (v) => Object.fromEntries(Object.entries(fields).map(([k, f]) => [k, f(v?.[k])]));
+const sound = shape({ id: text(220), volume: number(0, 10, 5) });
+const width = (usual) => (v) => Math.round(number(MIN_WIDTH, 8000, usual)(v));
+
+export const clean = shape({
+  x: place,
+  y: place,
+  width: width(DEFAULT_WIDTH), // with the picture
+  narrow: width(MIN_WIDTH), // without it
+  onTop: flag(true),
+  burnIn: flag(true),
+  inside: flag(true), // the picture goes into the window
+  after: one(AFTER),
+  connected: flag(false), // a browser has been connected before
+  shortcuts: shape(Object.fromEntries(ACTIONS.map((a) => [a, (v) => text(60)(v) ?? '']))),
+  ambience: shape({ sounds: (v) => [0, 1].map((i) => sound(Array.isArray(v) ? v[i] : null)), always: flag(false) }),
+});
+
+export function load(file) {
+  try { return clean(JSON.parse(fs.readFileSync(file, 'utf8'))); } catch { return clean({}); }
+}
+
+export function save(file, settings) {
+  const part = `${file}.new`;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(part, `${JSON.stringify(settings, null, 1)}\n`);
+  fs.renameSync(part, file); // so a crash never leaves half a file
+}

@@ -1,0 +1,164 @@
+[
+  {
+    "id": "heavy-rain-on-a-car",
+    "name": "Heavy rain on a car",
+    "group": "Rain",
+    "file": "heavy-rain-on-a-car.ogg",
+    "author": "GB (radio aporee)",
+    "license": "Public Domain Mark 1.0",
+    "source": "https://archive.org/details/aporee_51774_59139"
+  },
+  {
+    "id": "rain-on-a-car-window",
+    "name": "Rain on a car window",
+    "group": "Rain",
+    "file": "rain-on-a-car-window.ogg",
+    "author": "Gregor Gatej (radio aporee)",
+    "license": "Public Domain Mark 1.0",
+    "source": "https://archive.org/details/aporee_36864_42245"
+  },
+  {
+    "id": "rain-on-a-tent",
+    "name": "Rain on a tent",
+    "group": "Rain",
+    "file": "rain-on-a-tent.ogg",
+    "author": "Nikolaj Terent'ev (radio aporee)",
+    "license": "CC BY 3.0",
+    "source": "https://archive.org/details/aporee_24947_28941"
+  },
+  {
+    "id": "soft-rain",
+    "name": "Soft rain",
+    "group": "Rain",
+    "file": "soft-rain.ogg",
+    "author": "Felix Blume (radio aporee)",
+    "license": "Public Domain Mark 1.0",
+    "source": "https://archive.org/details/aporee_48133_54753"
+  },
+  {
+    "id": "summer-downpour",
+    "name": "Summer downpour",
+    "group": "Rain",
+    "file": "summer-downpour.ogg",
+    "author": "alas23/sala (radio aporee)",
+    "license": "Public Domain Mark 1.0",
+    "source": "https://archive.org/details/aporee_61123_70270"
+  },
+  {
+    "id": "thunderstorm",
+    "name": "Thunderstorm",
+    "group": "Rain",
+    "file": "thunderstorm.ogg",
+    "author": "Felix Blume (radio aporee), alas23/sala (radio aporee)",
+    "license": "Public Domain Mark 1.0",
+    "source": "https://archive.org/details/aporee_41035_46829, https://archive.org/details/aporee_61123_70270"
+  },
+  {
+    "id": "mountain-stream",
+    "name": "Mountain stream",
+    "group": "Water",
+    "file": "mountain-stream.ogg",
+    "author": "AK IN KK - Nature Field Recording HK (radio aporee)",
+    "license": "CC BY 3.0",
+    "source": "https://archive.org/details/aporee_49296_56189"
+  },
+  {
+    "id": "ocean-waves",
+    "name": "Ocean waves",
+    "group": "Water",
+    "file": "ocean-waves.ogg",
+    "author": "udo noll (radio aporee)",
+    "license": "CC BY 3.0",
+    "source": "https://archive.org/details/aporee_30626_35232"
+  },
+  {
+    "id": "crickets-at-night",
+    "name": "Crickets at night",
+    "group": "Nature",
+    "file": "crickets-at-night.ogg",
+    "author": "Piotrek Zyla (radio aporee)",
+    "license": "Public Domain Mark 1.0",
+    "source": "https://archive.org/details/aporee_51783_62256"
+  },
+  {
+    "id": "fireplace",
+    "name": "Fireplace",
+    "group": "Nature",
+    "file": "fireplace.ogg",
+    "author": "Hoerma (radio aporee)",
+    "license": "Public Domain Mark 1.0",
+    "source": "https://archive.org/details/aporee_51595_58876"
+  },
+  {
+    "id": "forest-birds",
+    "name": "Forest birds",
+    "group": "Nature",
+    "file": "forest-birds.ogg",
+    "author": "Vincent Duseigne (radio aporee)",
+    "license": "CC BY 3.0",
+    "source": "https://archive.org/details/aporee_36556_41904"
+  },
+  {
+    "id": "wind-in-the-trees",
+    "name": "Wind in the trees",
+    "group": "Nature",
+    "file": "wind-in-the-trees.ogg",
+    "author": "Vincent Duseigne (radio aporee)",
+    "license": "CC BY 3.0",
+    "source": "https://archive.org/details/aporee_38438_43943"
+  },
+  {
+    "id": "airplane-cabin",
+    "name": "Airplane cabin",
+    "group": "Places",
+    "file": "airplane-cabin.ogg",
+    "author": "alas23/sala (radio aporee)",
+    "license": "Public Domain Mark 1.0",
+    "source": "https://archive.org/details/aporee_56115_64162"
+  },
+  {
+    "id": "airport",
+    "name": "Airport",
+    "group": "Places",
+    "file": "airport.ogg",
+    "author": "udo noll (radio aporee)",
+    "license": "CC BY 3.0",
+    "source": "https://archive.org/details/aporee_21886_25432"
+  },
+  {
+    "id": "city",
+    "name": "City",
+    "group": "Places",
+    "file": "city.ogg",
+    "author": "Flavien Gillié (radio aporee)",
+    "license": "Public Domain Mark 1.0",
+    "source": "https://archive.org/details/aporee_66638_82743"
+  },
+  {
+    "id": "coffee-shop",
+    "name": "Coffee shop",
+    "group": "Places",
+    "file": "coffee-shop.ogg",
+    "author": "maciej janasik (radio aporee)",
+    "license": "Public Domain Mark 1.0",
+    "source": "https://archive.org/details/aporee_20130_23438"
+  },
+  {
+    "id": "fan",
+    "name": "Fan",
+    "group": "Places",
+    "file": "fan.ogg",
+    "author": "maciej janasik (radio aporee)",
+    "license": "Public Domain Mark 1.0",
+    "source": "https://archive.org/details/aporee_13045_15275"
+  },
+  {
+    "id": "train-ride",
+    "name": "Train ride",
+    "group": "Places",
+    "file": "train-ride.ogg",
+    "author": "Piotrek Zyla (radio aporee)",
+    "license": "Public Domain Mark 1.0",
+    "source": "https://archive.org/details/aporee_54431_62262"
+  }
+]

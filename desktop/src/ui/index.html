@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>YouTube Pop-out</title>
+<link rel="stylesheet" href="ui.css">
+<script type="module" src="ui.js"></script>
+<body>
+<div id="shell"><div id="surround"></div></div>
+<main id="screen">
+  <div id="ideas" class="videos" hidden></div>
+  <button class="small" id="away" data-do="dismiss" data-icon-name="close" title="Dismiss" hidden></button>
+</main>
+<section id="controls" aria-label="Player">
+  <div class="row"><strong id="title">Nothing is playing</strong>
+    <button class="small" id="hush" data-icon-name="hush" title="Stop the background sounds" hidden></button>
+    <button class="small" id="search" data-icon-name="search" title="Search YouTube (/)"></button>
+    <button class="small" id="mixer" data-icon-name="mixer" title="Background sounds"></button>
+    <button class="small" id="pip" data-do="pip" data-icon-name="pip" title="Picture-in-picture"></button>
+    <button class="small" id="tab" data-do="tab" data-icon-name="browser" title="Go to the browser tab"></button>
+    <button class="small" id="more" data-icon-name="more" title="Settings"></button></div>
+  <div class="row"><span id="channel" class="dim"></span>
+    <button class="small" data-do="mute" id="speaker" data-icon-name="high" title="Mute (M)"></button>
+    <input type="range" id="volume" min="0" max="1" step="0.05" aria-label="Volume"></div>
+  <input type="range" id="bar" min="0" max="1" step="0.001" value="0" aria-label="Position" disabled>
+  <div class="row"><span class="left"><span id="time" class="dim"></span><button id="speed" title="Playback speed">1×</button><button class="small" id="captions" data-do="captions" data-icon-name="captions" title="Captions on or off (C)"></button></span>
+    <button data-do="previous" data-icon-name="previous" title="Previous (Shift+P)" disabled></button>
+    <button data-do="back" data-icon-name="back" title="Back 10 seconds (J)" disabled></button>
+    <button data-do="playpause" id="play" data-icon-name="play" title="Play or pause (Space)" disabled></button>
+    <button data-do="forward" data-icon-name="forward" title="Forward 10 seconds (L)" disabled></button>
+    <button data-do="next" data-icon-name="next" title="Next (Shift+N)" disabled></button>
+    <button class="small" data-do="close" data-icon-name="close" title="Hide"></button></div>
+</section>
+<section id="panels">
+  <div id="after-panel" hidden><div id="after-ideas" class="videos"></div><p class="middle"><button class="chip" data-do="dismiss">Dismiss</button></p></div>
+  <form id="search-panel" hidden>
+    <div class="row"><input id="words" type="search" placeholder="Search YouTube or paste a link" aria-label="Search YouTube" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hints"><button type="button" class="chip" id="page" hidden>More</button></div>
+    <div id="hints" role="listbox" aria-label="Search suggestions" hidden></div>
+    <p id="note" class="dim" role="status"></p>
+    <div id="hits" class="videos"></div>
+  </form>
+  <div id="speed-panel" class="chips" role="group" aria-label="Playback speed" hidden></div>
+  <div id="mixer-panel" hidden></div>
+  <div id="connect-panel" hidden>
+    <h2>Connect your browser (once)</h2>
+    <ol>
+      <li>Type <b>chrome://extensions</b> in Chrome's address bar, or <b>brave://extensions</b> in Brave's, <b>edge://extensions</b> in Edge's.</li>
+      <li>Switch on <b>Developer mode</b>.</li>
+      <li>Click <b>Load unpacked</b>, paste the folder's address into the bar at the top, press Enter and click <b>Select Folder</b>. <button class="chip" id="copy">Copy the address</button> <button class="chip" id="reveal">Show the folder</button></li>
+      <li>Play a video on YouTube. If its tab was open already, reload it.</li>
+    </ol>
+    <p class="dim">In Firefox: type <b>about:debugging</b>, click <b>This Firefox</b>, <b>Load Temporary Add-on</b> and pick <b>manifest.json</b> in that folder. Firefox forgets it when it closes.</p>
+  </div>
+  <div id="more-panel" hidden>
+    <h2>Suggest four more videos when one ends</h2>
+    <div class="chips" id="after"></div>
+    <label><input type="checkbox" id="inside"> Keep the picture inside this window</label>
+    <label><input type="checkbox" id="onTop"> Always on top</label>
+    <label><input type="checkbox" id="burnIn"> Protect the screen from burn-in</label>
+    <h2>Shortcuts that work in any program</h2>
+    <div id="shortcuts"></div>
+    <p class="dim">Click a field and press the keys. Backspace switches it off.</p>
+    <p><button class="chip" id="connect">Connect a browser</button></p>
+    <details><summary>Sound credits</summary><ul id="credits" class="dim"></ul></details>
+  </div>
+</section>
+<i class="edge" data-side="0" data-end="-1"></i><i class="edge" data-side="0" data-end="1"></i><i class="edge" data-side="-1" data-end="0"></i><i class="edge" data-side="1" data-end="0"></i>
+<i class="edge" data-side="-1" data-end="-1"></i><i class="edge" data-side="1" data-end="-1"></i>
+<i class="grip left" data-side="-1" data-end="1" title="Drag to resize"></i><i class="grip right" data-side="1" data-end="1" title="Drag to resize"></i>
+</body>
+</html>
