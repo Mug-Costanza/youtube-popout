@@ -333,7 +333,7 @@ const CALLS = {
     try { fs.mkdirSync(mySounds(), { recursive: true }); } catch { return "Couldn't create the folder"; }
     return shell.openPath(mySounds());
   },
-  extension: (what) => { if (placed && what === 'copy') clipboard.writeText(placed.extension); if (placed && what === 'show') shell.openPath(placed.extension); },
+  extension: (what) => { if (placed && what === 'copy') clipboard.writeText(placed.extension); if (placed && what === 'show') shell.openPath(placed.folder); },
   panel(height) {
     const h = Math.max(0, Math.min(Math.round(Number(height) || 0), 700));
     if (h === panel || win.isDestroyed()) return;

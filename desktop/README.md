@@ -22,7 +22,7 @@ What the Linux version has and this one doesn't: the sound mixer (bass, voices, 
 
 The browser may remind you about "developer mode extensions" when it starts; keep the extension switched on. Don't delete the folder: the browser reads the extension from there. A newer version of the app updates it, and the browser takes it over when it restarts.
 
-**Firefox** only keeps extensions signed by Mozilla. Until this one is, load it again after each start: `about:debugging`, **This Firefox**, **Load Temporary Add-on**, and pick `manifest.json` in that folder. Firefox doesn't let extensions open picture-in-picture: use the button on the video.
+**Firefox** only keeps extensions signed by Mozilla. Until this one is, load it again after each start: `about:debugging`, **This Firefox**, **Load Temporary Add-on**, and pick `manifest.json` in the folder `extension for Firefox` (**Show the folder** in the pop-out leads there). Firefox doesn't let extensions open picture-in-picture: use the button on the video.
 
 ## Use
 
