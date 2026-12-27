@@ -2,9 +2,9 @@
 (() => {
   const ID = /^[\w-]{11}$/;
   const player = () => document.getElementById(location.pathname.startsWith("/shorts/") ? "shorts-player" : "movie_player");
-  const about = () => {
-    const d = player()?.getVideoData?.();
-    return d ? {id: d.video_id, title: d.title, channel: d.author, live: !!d.isLive} : {};
+  const about = () => {                                                     // the volume is asked here because YouTube turns loud videos down by itself
+    const p = player(), d = p?.getVideoData?.();
+    return d ? {id: d.video_id, title: d.title, channel: d.author, live: !!d.isLive, volume: p.getVolume?.() / 100, captions: !!p.getPlayerResponse?.()?.captions?.playerCaptionsTracklistRenderer?.captionTracks?.length} : {};
   };
   const act = {
     rate: v => player().setPlaybackRate(v),
