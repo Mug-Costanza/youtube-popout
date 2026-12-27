@@ -17,7 +17,7 @@ The magnifying glass searches YouTube (also without your account); the video you
 While you type there, YouTube's own search suggestions appear below; only the typed text is sent for them.
 Once it plays, the tab of the one it replaced is closed (Ctrl+Shift+T in Firefox brings it back). Tabs that are pinned, have a playlist or live stream, or can't be told apart for certain stay open.
 To protect an OLED screen it dims when left alone, moves a few pixels every minute, and hides when nothing has played for a while."""
-import ctypes, json, math, os, re, struct, subprocess, sys, threading, time, urllib.parse, urllib.request
+import ctypes, http.client, json, math, os, re, socket, ssl, struct, subprocess, sys, threading, time, urllib.parse, urllib.request
 import gi
 gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0")
 gi.require_version("GdkX11", "3.0")
@@ -332,12 +332,64 @@ def look_up(words, count=12):
         if re.fullmatch(r"[\w-]{11}", i) and i not in [f[0] for f in found]: found.append((i, text(v.get("title", {})), text(v.get("lengthText", {})) or "live", None, text(v.get("ownerText", {}))))
         if len(found) == count: break
     return found
-def complete(words, count=6):
-    """What YouTube's own search box suggests for these words, as plain text. Sends nothing but the words."""
-    q = urllib.request.Request("https://suggestqueries-clients6.youtube.com/complete/search?" + urllib.parse.urlencode({"client": "youtube", "ds": "yt", "hl": "en", "ie": "utf-8", "oe": "utf-8", "q": words[:200]}), headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(q, timeout=4) as r: t = r.read(1 << 18).decode("utf-8", "replace")
-    found = [" ".join(row[0].split()) for row in json.loads(t[t.index("(") + 1:t.rindex(")")])[1]]
-    return [w for w in dict.fromkeys(found) if w and w != words][:count]
+class Suggest:
+    """What YouTube's own search box suggests while you type, as plain text. Sends nothing but the words. One connection stays open for it, because a new one for each letter
+    can take seconds on a busy line, and so can finding the address: that is looked up beforehand and kept."""
+    HOST = "suggestqueries-clients6.youtube.com"
+    def __init__(self): self.addresses = []; self.line = None; self.want = None; self.wake = threading.Condition(); self.worker = None; self.busy = False
+    def warm(self):
+        """The search was opened: find the address and connect already."""
+        self.ask(None, None)
+    def ask(self, words, done):
+        """done(suggestions) is called in the background, only for the newest words when they come faster than the answers."""
+        with self.wake:
+            if words is not None or not self.want: self.want = (words, done)
+            if not self.worker: self.worker = threading.Thread(target=self.work, daemon=True); self.worker.start()
+            self.wake.notify()
+    def work(self):
+        while True:
+            with self.wake:
+                while not self.want: self.wake.wait()
+                (words, done), self.want = self.want, None
+            for last in (False, True):                                     # a line that was closed meanwhile, or doesn't answer, is replaced once
+                try:
+                    if not self.line: self.connect()
+                    if words is None: break
+                    got = self.fetch(words)
+                except Exception:                                        # no connection, or not the answer it used to be: just no list
+                    self.close(); got = None
+                    if last: done and done([])
+                    continue
+                done(got); break
+    def find(self):
+        """The address. A lost question is only asked again after five seconds, so ask twice in parallel and take what comes first."""
+        there = threading.Event(); found = []
+        def look():
+            try: found.extend(a[4] for a in socket.getaddrinfo(self.HOST, 443, 0, socket.SOCK_STREAM)); there.set()
+            except OSError: pass
+        for pause in (.8, 1.2, 4):
+            threading.Thread(target=look, daemon=True).start()
+            if there.wait(pause): return list(dict.fromkeys(found))
+        raise OSError("no address")
+    def connect(self):
+        self.addresses = self.addresses or self.find()
+        for k, a in enumerate(self.addresses[:3]):
+            try: s = socket.create_connection(a[:2], 1.5); break
+            except OSError: s = None
+        if not s: self.addresses = []; raise OSError("no connection")
+        self.addresses = self.addresses[k:] + self.addresses[:k]
+        s.settimeout(2.5); line = http.client.HTTPSConnection(self.HOST, timeout=2.5); line.sock = ssl.create_default_context().wrap_socket(s, server_hostname=self.HOST); self.line = line
+    def close(self):
+        try: self.line and self.line.close()
+        except OSError: pass
+        self.line = None
+    def fetch(self, words, count=6):
+        self.line.request("GET", "/complete/search?" + urllib.parse.urlencode({"client": "youtube", "ds": "yt", "hl": "en", "ie": "utf-8", "oe": "utf-8", "q": words[:200]}), headers={"User-Agent": "Mozilla/5.0"})
+        r = self.line.getresponse(); t = r.read(1 << 18).decode("utf-8", "replace")
+        if r.status != 200 or r.will_close: self.close()
+        found = [" ".join(row[0].split()) for row in json.loads(t[t.index("(") + 1:t.rindex(")")])[1]]
+        return [w for w in dict.fromkeys(found) if w and w != words][:count]
+SUGGEST = Suggest()
 def picture(i):
     try: return fetch(f"https://i.ytimg.com/vi/{i}/mqdefault.jpg", 1 << 20)
     except OSError: return b""
@@ -466,23 +518,24 @@ class Overlay(Gtk.Application):
         self.words = Gtk.Entry(placeholder_text="Search YouTube", hexpand=True); row.pack_start(self.words, True, True, 0); self.words.connect("activate", lambda *_: self.do_find(self.hint)); self.words.connect("changed", self.typed)
         self.words.connect("button-press-event", lambda *_: self.take_keys()); self.words.connect("key-press-event", self.find_key); self.words.connect("preedit-changed", lambda _w, t: setattr(self, "composing", bool(t)))
         self.more = Gtk.Button(label="More", name="preset"); self.more.set_can_focus(False); self.more.connect("clicked", lambda *_: self.page_of(self.page + 1)); row.pack_start(self.more, False, False, 0)
-        self.hints = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, no_show_all=True); p.add(self.hints); self.hint = -1; self.offers = []; self.typing = self.typings = 0; self.composing = False; self.unpushed = None
+        self.hints = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, no_show_all=True); p.add(self.hints); self.hint = -1; self.offers = []; self.typing = self.typings = self.answered = self.cleared = 0; self.composing = False; self.unpushed = None
         self.note = Gtk.Label(name="small"); p.add(self.note); self.hits = Gtk.Grid(column_homogeneous=True, column_spacing=4, row_spacing=2); p.add(self.hits); row.show(); self.words.show(); self.hits.show()
         self.found = []; self.page = self.asked_for = 0; self.back_to = 0
     # suggestions while typing. "hint" is the chosen one, -1 for none; "typings" tells an answer that comes late from the newest one
     def typed(self, *_):
         self.touch(); self.typings += 1; mine = self.typings; words = " ".join(self.words.get_text().split())
         if self.typing: GLib.source_remove(self.typing); self.typing = 0
-        if not words: self.show_hints([]); return
+        if not words: self.cleared = mine; self.show_hints([]); return
         self.choose(-1)
-        def work():
-            try: got = complete(words)
-            except Exception: got = []                                   # no connection, or not the answer it used to be: just no list
-            GLib.idle_add(lambda: mine == self.typings and not self.sizing and self.show_hints(got) and False)
-        def go(): self.typing = 0; threading.Thread(target=work, daemon=True).start(); return False
-        self.typing = GLib.timeout_add(150, go)
+        def show(got):
+            """An answer for what was there a letter ago still helps, as long as nothing newer is shown and the words only grew."""
+            now = " ".join(self.words.get_text().split())
+            if mine > self.cleared and mine > self.answered and not self.sizing and now.startswith(words) and (got or mine == self.typings): self.answered = mine; self.show_hints([g for g in got if g != now])
+            return False
+        def go(): self.typing = 0; SUGGEST.ask(words, lambda got: GLib.idle_add(show, got)); return False
+        self.typing = GLib.timeout_add(90, go)
     def stop_hints(self):
-        self.typings += 1; self.show_hints([])
+        self.typings += 1; self.cleared = self.typings; self.show_hints([])
         if self.typing: GLib.source_remove(self.typing); self.typing = 0
     def show_hints(self, found):
         if not found and not self.offers: return
@@ -514,7 +567,7 @@ class Overlay(Gtk.Application):
         on = not self.find.get_visible() if on is None else on
         if on == self.find.get_visible(): return
         self.find.set_visible(on); self.touch()
-        if on: self.words.set_text(""); self.page_of(0, []); GLib.timeout_add(80, lambda: self.onscreen() and False); GLib.idle_add(self.take_keys); return
+        if on: SUGGEST.warm(); self.words.set_text(""); self.page_of(0, []); GLib.timeout_add(80, lambda: self.onscreen() and False); GLib.idle_add(self.take_keys); return
         self.stop_hints(); self.asked_for += 1; self.shrink(); self.back_to and run("wmctrl", "-ia", hex(self.back_to)); self.back_to = 0
     def shrink(self): self.win.resize(1, 1); [GLib.timeout_add(t, lambda: self.settle() and False) for t in (30, 150)]
     def say(self, text): self.note.set_text(text); self.note.set_visible(bool(text))
