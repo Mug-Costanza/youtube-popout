@@ -1,0 +1,206 @@
+// Runs inside the real app: starts it as usual, opens a browser beside it, then uses both with a real mouse and keyboard. run.mjs starts this.
+import { app, BrowserWindow, Menu } from 'electron';
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+import { Helper } from '../../src/main/helper.js';
+
+const { SHOTS: shots, WORK: work, PROFILE: profile, EXTENSION: extension, BROWSER: program } = process.env;
+app.setPath('music', path.join(work, 'music')); // never the user's own folder
+const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+async function until(what, test, seconds = 25) {
+  const end = Date.now() + seconds * 1000;
+  let last;
+  while (Date.now() < end) { try { last = await test(); if (last) return last; } catch (e) { last = e.message; } await sleep(150); }
+  throw new Error(`waited ${seconds} s for: ${what} (last: ${JSON.stringify(last)}; ${JSON.stringify(await state().catch(() => null))})`);
+}
+const pointer = spawn('python3', [path.join(import.meta.dirname, 'pointer.py')], { stdio: ['pipe', 'pipe', 'inherit'] });
+const answers = readline.createInterface({ input: pointer.stdout })[Symbol.asyncIterator]();
+const x = async (line) => { pointer.stdin.write(`${line}\n`); await answers.next(); };
+
+// In place of the Windows helper's key press: the browser's window comes forward and gets the key
+let presses = 0;
+Helper.prototype.key = function key(title) {
+  presses++;
+  try { execFileSync('wmctrl', ['-Fa', execFileSync('wmctrl', ['-l'], { encoding: 'utf8' }).split('\n').map((l) => l.split(/\s+/).slice(3).join(' ')).find((t) => t.includes(title)) ?? '-'], { stdio: 'ignore' }); } catch { return; }
+  setTimeout(() => x('key q'), 250);
+};
+process.argv.length = 2;
+import('../../src/main/main.js');
+
+let win, browser;
+const stop = () => { try { process.kill(-browser.pid); } catch { /* gone, or never started */ } }; // the browser and its own programs: they are one group
+const js = (code) => win.webContents.executeJavaScript(code);
+const visible = (sel) => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && e.getClientRects().length > 0; })()`);
+const state = () => js(`({ title: document.getElementById('title').textContent, channel: document.getElementById('channel').textContent, time: document.getElementById('time').textContent, icon: document.getElementById('play').dataset.icon,
+  speed: document.getElementById('speed').textContent, picture: document.body.classList.contains('picture'), volume: Number(document.getElementById('volume').value), pip: document.getElementById('pip').className })`);
+const shot = async (name) => { if (shots) await x(`shot ${path.join(shots, `${name}.png`)}`); };
+async function click(sel, nth = 0) {
+  await sleep(150);
+  const p = await js(`(() => { const e = document.querySelectorAll(${JSON.stringify(sel)})[${nth}]; if (!e || e.disabled) return null; const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  assert.ok(p, `nothing to click: ${sel}`);
+  const b = win.getBounds();
+  await x(`move ${Math.round(b.x + p[0])} ${Math.round(b.y + p[1])}`);
+  await x('down');
+  await x('up');
+  await sleep(150);
+}
+const seconds = async () => { const m = /^(\d+):(\d+) \//.exec((await state()).time); return m ? m[1] * 60 + Number(m[2]) : -1; };
+const near = async (n) => Math.abs((await seconds()) - n) <= 2;
+
+const SHORT = 'jNQXAC9IVRw'; // 19 seconds, no adverts as a rule
+const LONG = 'aqz-KE-bpKQ';
+const PARTS = {
+  async 'the steps for the first time'() {
+    await until('the steps', () => visible('#connect-panel'));
+    assert.equal((await state()).title, 'No browser connected');
+    await shot('1-steps');
+  },
+  async 'the browser connects and its video shows'() {
+    browser = spawn(program, [`--user-data-dir=${profile}`, `--load-extension=${extension}`, '--disable-features=DisableLoadExtensionCommandLineSwitch', '--no-first-run', '--no-default-browser-check', '--password-store=basic', '--disable-sync', '--disable-component-update', '--mute-audio', '--autoplay-policy=no-user-gesture-required',
+      '--window-position=0,150', '--window-size=900,700', `https://www.youtube.com/watch?v=${LONG}`], { stdio: 'ignore', detached: true });
+    await until('the video', async () => /Big Buck Bunny/i.test((await state()).title), 40);
+    await until('it plays', async () => (await seconds()) >= 1, 40);
+    assert.equal(await visible('#connect-panel'), false);
+    await shot('2-playing');
+  },
+  async 'play, pause, seek, speed, volume'() {
+    await click('#play');
+    await until('paused', async () => (await state()).icon === 'play');
+    await sleep(900);
+    const at = await seconds();
+    await sleep(1500);
+    assert.equal(await seconds(), at);
+    await click('[data-do="forward"]');
+    await until('10 seconds later', () => near(at + 10));
+    await js("(() => { const b = document.getElementById('bar'); b.value = 0.5; b.dispatchEvent(new Event('input')); b.dispatchEvent(new Event('change')); })()");
+    await until('the middle', () => near(317));
+    await click('#play');
+    await until('playing again', async () => (await state()).icon === 'pause' && (await seconds()) > 318);
+    await click('#speed');
+    await click('#speed-panel .chip', 5);
+    await sleep(1500);
+    assert.equal((await state()).speed, '1.5×');
+    await click('#speed-panel .chip', 3);
+    await click('#speed');
+    await js("(() => { const b = document.getElementById('volume'); b.value = 0.3; b.dispatchEvent(new Event('input')); })()");
+    await sleep(2000);
+    assert.equal((await state()).volume, 0.3);
+  },
+  async 'picture-in-picture goes into the window, and back to where it was'() {
+    const before = win.getBounds();
+    await click('#pip');
+    await until('the picture', async () => (await state()).picture, 15);
+    console.log(`     key presses: ${presses}`);
+    assert.ok(win.getBounds().height > before.height + 200);
+    await sleep(800);
+    await shot('3-picture');
+    const seen = (await win.webContents.capturePage()).toBitmap();
+    const alpha = (px, py) => seen[(Math.round(py) * win.getContentBounds().width + Math.round(px)) * 4 + 3];
+    assert.ok(alpha(240, 130) > 0 && alpha(240, 130) < 8, `the gap is see-through but still takes the mouse: ${alpha(240, 130)}`);
+    assert.equal(alpha(240, 300), 255, 'the rest is not');
+    const b = win.getBounds();
+    const [mx, my] = [b.x + 200, b.y + 120];
+    await x(`move ${mx} ${my}`);
+    await x('down');
+    await x('up');
+    await sleep(900);
+    assert.equal((await state()).icon, 'pause', 'a click on the picture does nothing');
+    await x('down');
+    for (let i = 1; i <= 10; i++) { await x(`move ${mx - 6 * i} ${my + 4 * i}`); await sleep(20); }
+    await x('up');
+    await sleep(300);
+    const moved = win.getBounds();
+    assert.ok(Math.abs(moved.x - b.x + 60) <= 8 && Math.abs(moved.y - b.y - 40) <= 8, `a drag moves it: ${JSON.stringify([b, moved])}`);
+    await click('#more');
+    await sleep(500);
+    await shot('4-settings');
+    await click('#more');
+    await sleep(600);
+    const after = win.getBounds();
+    assert.deepEqual([after.x, after.y, after.height], [moved.x, moved.y, moved.height], 'a closed menu leaves it where it was');
+    const g = [after.x + after.width - 3, after.y + 200];
+    await x(`move ${g[0]} ${g[1]}`);
+    await x('down');
+    for (let i = 1; i <= 10; i++) { await x(`move ${g[0] - 5 * i} ${g[1]}`); await sleep(25); }
+    await x('up');
+    await sleep(300);
+    assert.ok(Math.abs(win.getBounds().width - after.width + 50) <= 3 && win.getBounds().x === after.x, 'the side resizes it');
+  },
+  async 'search with suggestions, and another video in its place'() {
+    await click('#search');
+    for (const c of 'big buck') await x(`key ${c === ' ' ? 'space' : c}`);
+    await until('suggestions', () => js("document.querySelectorAll('.hint').length >= 3"), 10);
+    await shot('5-hints');
+    await x('key Return');
+    await until('results', () => js("document.querySelectorAll('#hits .video').length === 4"), 20);
+    await until('their pictures', () => js("[...document.querySelectorAll('#hits img')].every((i) => i.naturalWidth > 0)"), 10);
+    await shot('6-results');
+    await js("document.getElementById('words').value = ''; 0");
+    await js(`(() => { const w = document.getElementById('words'); w.value = 'https://youtu.be/${SHORT}'; })()`);
+    await js("document.getElementById('search-panel').requestSubmit()");
+    await until('the other video', async () => /Me at the zoo/i.test((await state()).title), 25);
+    await until('it plays', async () => (await seconds()) >= 1, 25);
+    assert.equal((await state()).picture, true, 'the picture stays');
+  },
+  async 'four suggestions at the end, for every setting'() {
+    await js("window.popout.call('set', { after: 'plain' })");
+    await js("window.popout.call('do', 'seek', 17)");
+    await until('the end', async () => (await state()).icon === 'play', 20);
+    await sleep(3000);
+    assert.equal(await visible('#ideas .video'), false, 'only without the picture: not now');
+    await js("window.popout.call('set', { after: 'pip' })");
+    await until('them', () => js("document.querySelectorAll('#ideas .video').length === 4"), 20);
+    await sleep(700);
+    await shot('7-ideas');
+    await click('#away');
+    assert.equal(await visible('#ideas'), false, 'dismissed');
+    await js("window.popout.call('set', { after: 'off' })");
+    await sleep(300);
+    assert.equal(await visible('#ideas .video'), false);
+    await click('#pip');
+    await until('no picture', async () => !(await state()).picture, 10);
+    await js("window.popout.call('set', { after: 'both' })");
+    await until('them below the controls', () => js("document.querySelectorAll('#after-ideas .video').length === 4"), 10);
+    await sleep(900);
+    await shot('8-below');
+    await click('#after-panel .chip');
+    assert.equal(await visible('#after-panel'), false);
+  },
+  async 'background sounds'() {
+    await click('#mixer');
+    assert.equal(await js("document.querySelector('#mixer-panel > *').shadowRoot.querySelectorAll('select')[0].options.length > 16"), true);
+    assert.equal(await js("document.querySelector('#mixer-panel > *').shadowRoot.querySelectorAll('input[type=range]').length"), 2, 'no sliders for the sound of the video');
+    await sleep(300);
+    await shot('9-sounds');
+    await click('#mixer');
+  },
+  async 'hide, show, and the browser closing'() {
+    await click('[data-do="close"]');
+    assert.equal(win.isVisible(), false);
+    app.emit('second-instance', {}, [], '', { command: { action: 'show' } });
+    await until('it shows', () => win.isVisible(), 5);
+    stop();
+    await until('the browser gone', async () => (await state()).title === 'No browser connected', 15);
+    assert.equal(await visible('#connect-panel'), false, 'the steps are only for the first time');
+  },
+};
+app.whenReady().then(async () => {
+  let bad = 0;
+  try {
+    win = await until('the window', () => BrowserWindow.getAllWindows()[0], 15);
+    await until('its page', () => js("!!document.querySelector('#mixer-panel > *')"), 15);
+    Menu.setApplicationMenu(null);
+    for (const [name, part] of Object.entries(PARTS)) {
+      const from = Date.now();
+      await part();
+      console.log(`ok   ${name} (${((Date.now() - from) / 1000).toFixed(0)} s)`);
+    }
+  } catch (e) { bad = 1; console.log(`FAIL ${e.stack}`); await shot('fail').catch(() => {}); }
+  stop();
+  await sleep(1000);
+  pointer.kill();
+  app.exit(bad);
+});
