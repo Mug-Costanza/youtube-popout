@@ -13,6 +13,7 @@ While you drag or resize, the overlay paints the live picture into that gap itse
 While resizing, the overlay's window has the largest size the drag can reach, mostly see-through, and only the drawing in it changes: a new window size at every step is slow.
 When a YouTube video ends, four videos YouTube suggests after it appear in its place, or below the controls if the video was not open in here (asked for without your account).
 The magnifying glass searches YouTube (also without your account); the video you pick replaces the one playing.
+While you type there, YouTube's own search suggestions appear below; only the typed text is sent for them.
 Once it plays, the tab of the one it replaced is closed (Ctrl+Shift+T in Firefox brings it back). Tabs that are pinned, have a playlist or live stream, or can't be told apart for certain stay open.
 To protect an OLED screen it dims when left alone, moves a few pixels every minute, and hides when nothing has played for a while."""
 import ctypes, json, math, os, re, struct, subprocess, sys, threading, time, urllib.parse, urllib.request
@@ -30,6 +31,7 @@ PLAYER, PATH = "org.mpris.MediaPlayer2.Player", "/org/mpris/MediaPlayer2"
 CSS = b"""
 #frame { background: rgba(20,20,22,.93); border: 1px solid rgba(255,255,255,.10); border-radius: 12px; } #box { padding: 10px 12px; }
 #find { padding: 0 10px 14px 10px; } entry { background: rgba(255,255,255,.08); color: #eee; border: 1px solid rgba(255,255,255,.12); box-shadow: none; border-radius: 99px; padding: 3px 12px; min-height: 22px; caret-color: #eee; } entry:focus { border-color: rgba(255,255,255,.35); }
+#hint { font-size: 9pt; padding: 3px 12px; border-radius: 6px; } #hint:hover { background: rgba(255,255,255,.06); } #hint.on, #hint.on:hover { background: rgba(255,255,255,.24); box-shadow: none; border-radius: 6px; }
 #mix { padding: 0 14px 16px 14px; } #small2 { color: #bbb; font-size: 9pt; } #preset { font-size: 9pt; padding: 2px 9px; background: rgba(255,255,255,.08); }
 #cover { background: #141416; } #next { color: #ddd; font-size: 9pt; } #pick { padding: 4px; border-radius: 8px; }
 #title { color: #eee; font-weight: bold; } #small { color: #999; font-size: 9pt; }
@@ -329,6 +331,12 @@ def look_up(words, count=12):
         if re.fullmatch(r"[\w-]{11}", i) and i not in [f[0] for f in found]: found.append((i, text(v.get("title", {})), text(v.get("lengthText", {})) or "live", None, text(v.get("ownerText", {}))))
         if len(found) == count: break
     return found
+def complete(words, count=6):
+    """What YouTube's own search box suggests for these words, as plain text. Sends nothing but the words."""
+    q = urllib.request.Request("https://suggestqueries-clients6.youtube.com/complete/search?" + urllib.parse.urlencode({"client": "youtube", "ds": "yt", "hl": "en", "ie": "utf-8", "oe": "utf-8", "q": words[:200]}), headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(q, timeout=4) as r: t = r.read(1 << 18).decode("utf-8", "replace")
+    found = [" ".join(row[0].split()) for row in json.loads(t[t.index("(") + 1:t.rindex(")")])[1]]
+    return [w for w in dict.fromkeys(found) if w and w != words][:count]
 def picture(i):
     try: return fetch(f"https://i.ytimg.com/vi/{i}/mqdefault.jpg", 1 << 20)
     except OSError: return b""
@@ -454,11 +462,47 @@ class Overlay(Gtk.Application):
     # --- searching YouTube
     def build_find(self, frame):
         p = self.find = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, name="find", no_show_all=True); frame.pack_start(p, False, False, 0); row = Gtk.Box(spacing=6); p.add(row)
-        self.words = Gtk.Entry(placeholder_text="Search YouTube", hexpand=True); row.pack_start(self.words, True, True, 0); self.words.connect("activate", lambda *_: self.do_find()); self.words.connect("changed", self.touch)
-        self.words.connect("button-press-event", lambda *_: self.take_keys()); self.words.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and (self.show_find(False) or True))
+        self.words = Gtk.Entry(placeholder_text="Search YouTube", hexpand=True); row.pack_start(self.words, True, True, 0); self.words.connect("activate", lambda *_: self.do_find(self.hint)); self.words.connect("changed", self.typed)
+        self.words.connect("button-press-event", lambda *_: self.take_keys()); self.words.connect("key-press-event", self.find_key); self.words.connect("preedit-changed", lambda _w, t: setattr(self, "composing", bool(t)))
         self.more = Gtk.Button(label="More", name="preset"); self.more.set_can_focus(False); self.more.connect("clicked", lambda *_: self.page_of(self.page + 1)); row.pack_start(self.more, False, False, 0)
+        self.hints = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, no_show_all=True); p.add(self.hints); self.hint = -1; self.offers = []; self.typing = self.typings = 0; self.composing = False; self.unpushed = None
         self.note = Gtk.Label(name="small"); p.add(self.note); self.hits = Gtk.Grid(column_homogeneous=True, column_spacing=4, row_spacing=2); p.add(self.hits); row.show(); self.words.show(); self.hits.show()
         self.found = []; self.page = self.asked_for = 0; self.back_to = 0
+    # suggestions while typing. "hint" is the chosen one, -1 for none; "typings" tells an answer that comes late from the newest one
+    def typed(self, *_):
+        self.touch(); self.typings += 1; mine = self.typings; words = " ".join(self.words.get_text().split())
+        if self.typing: GLib.source_remove(self.typing); self.typing = 0
+        if not words: self.show_hints([]); return
+        self.choose(-1)
+        def work():
+            try: got = complete(words)
+            except Exception: got = []                                   # no connection, or not the answer it used to be: just no list
+            GLib.idle_add(lambda: mine == self.typings and not self.sizing and self.show_hints(got) and False)
+        def go(): self.typing = 0; threading.Thread(target=work, daemon=True).start(); return False
+        self.typing = GLib.timeout_add(150, go)
+    def stop_hints(self):
+        self.typings += 1; self.show_hints([])
+        if self.typing: GLib.source_remove(self.typing); self.typing = 0
+    def show_hints(self, found):
+        if not found and not self.offers: return
+        if found: self.say("")
+        if found and not self.offers: self.unpushed = self.home            # the list may push the overlay up from the bottom of the screen
+        for b in self.hints.get_children()[len(found):]: self.hints.remove(b)
+        for n in range(len(self.hints.get_children()), len(found)):
+            b = Gtk.Button(name="hint"); b.add(Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)); b.set_can_focus(False); b.connect("clicked", lambda _b, n=n: self.do_find(n)); b.show_all(); self.hints.add(b)
+        for b, t in zip(self.hints.get_children(), found): b.get_child().set_text(t)      # set_text: never read as markup
+        self.offers = found; self.choose(-1); self.hints.set_visible(bool(found)); self.hits.set_visible(not found)
+        if not found and self.unpushed: self.home = self.unpushed; self.unpushed = None
+        self.shrink(); GLib.timeout_add(80, lambda: self.onscreen() and False)
+    def choose(self, n):
+        self.hint = n
+        for k, b in enumerate(self.hints.get_children()): lit(b, k == n)
+    def find_key(self, _w, e):
+        if self.composing: return False                                    # the keys belong to the input method, for Japanese for example
+        if e.keyval == Gdk.KEY_Escape: self.stop_hints() if self.offers else self.show_find(False); return True
+        step = {Gdk.KEY_Down: 1, Gdk.KEY_KP_Down: 1, Gdk.KEY_Up: -1, Gdk.KEY_KP_Up: -1}.get(e.keyval)
+        if not step or not self.offers: return False
+        self.touch(); self.choose((self.hint + 1 + step) % (len(self.offers) + 1) - 1); return True      # past either end: back to what was typed
     def touch(self, *_): self.touched = self.active = GLib.get_monotonic_time() / 1e6
     def take_keys(self):
         """This kind of window never gets the keyboard by itself, so ask for it; a click in any other window takes it back."""
@@ -470,10 +514,12 @@ class Overlay(Gtk.Application):
         if on == self.find.get_visible(): return
         self.find.set_visible(on); self.touch()
         if on: self.words.set_text(""); self.page_of(0, []); GLib.timeout_add(80, lambda: self.onscreen() and False); GLib.idle_add(self.take_keys); return
-        self.asked_for += 1; self.shrink(); self.back_to and run("wmctrl", "-ia", hex(self.back_to)); self.back_to = 0
+        self.stop_hints(); self.asked_for += 1; self.shrink(); self.back_to and run("wmctrl", "-ia", hex(self.back_to)); self.back_to = 0
     def shrink(self): self.win.resize(1, 1); [GLib.timeout_add(t, lambda: self.settle() and False) for t in (30, 150)]
     def say(self, text): self.note.set_text(text); self.note.set_visible(bool(text))
-    def do_find(self):
+    def do_find(self, hint=-1):
+        if 0 <= hint < len(self.offers): self.words.set_text(self.offers[hint]); self.words.set_position(-1)
+        self.stop_hints()
         words = " ".join(self.words.get_text().split())
         if not words: return
         self.asked_for += 1; mine = self.asked_for; self.page_of(0, []); self.say("Searching\u2026"); self.touch()
@@ -721,7 +767,7 @@ class Overlay(Gtk.Application):
         if self.grid.get_visible(): self.offer(self.shown)
         return False
     def undock(self):
-        self.sizing and self.end_sizing(); self.ending += 1; self.drop_ghost(); self.watch_pic and self.watch_pic.stop(); self.watch_pic = None
+        self.sizing and self.end_sizing(); self.unpushed = None; self.ending += 1; self.drop_ghost(); self.watch_pic and self.watch_pic.stop(); self.watch_pic = None
         if self.origin: self.home = self.origin                          # back where it was before the video opened, unless it was moved since
         moved = self.cover_box.get_visible(); self.pic = self.spot = None; self.veil(False); moved and self.offer(self.shown)   # the video was closed: suggestions go below the controls
         self.video.hide(); self.img.show(); self.box.set_size_request(self.sizes["narrow"], -1); self.win.input_shape_combine_region(None); self.win.resize(1, 1); [GLib.timeout_add(t, lambda: self.settle() and False) for t in (30, 150)]   # after it has shrunk
@@ -774,6 +820,7 @@ class Overlay(Gtk.Application):
             self.asked = GLib.get_monotonic_time() / 1e6; self.spot = (x + (W - w) // 2, self.spot[1] if s["end"] >= 0 else s["bottom"] - H + s["down"], w, round(w * s["tall"]))
             if not self.ghost: self.send_video(*self.spot)                # no copy of the picture: its own window has to come along
     def end_sizing(self):
+        self.unpushed = None
         x, y, W, H = self.sizing["at"]; self.measure(self.sizing["now"]); self.sizing = None; self.home = (x - SHIFTS[self.step][0], y - SHIFTS[self.step][1])
         self.win.get_window().move_resize(x, y, W, H); self.win.resize(1, 1); self.win.check_resize(); self.settle()
     def save(self): at = self.origin or self.home; json.dump({"x": at[0], "y": at[1], **self.sizes, "mix": self.mix}, open(STATE, "w"))
@@ -953,7 +1000,7 @@ class Overlay(Gtk.Application):
         if self.dragging: 
             a, b, x, y = self.dragging; p = self.win.get_position()
             if p != (x, y):                                              # a click that did not move it must not change the saved spot
-                self.origin = None; self.home = (p[0] - SHIFTS[self.step][0], p[1] - SHIFTS[self.step][1]); self.save()
+                self.origin = self.unpushed = None; self.home = (p[0] - SHIFTS[self.step][0], p[1] - SHIFTS[self.step][1]); self.save()
         self.dragging = False; self.lower()
 
 if len(sys.argv) == 3 and sys.argv[1] == "skip": jump(Gio.bus_get_sync(Gio.BusType.SESSION), None, int(sys.argv[2]))
