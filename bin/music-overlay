@@ -328,7 +328,7 @@ def tab_keys(bus, name, vid, keys):
     with Behind(b):
         if not show_tab(bus, name): return False
         time.sleep(.25); return press(active()) if active() in windows(b)[0] else False
-AFTER = (("both", "After every video"), ("off", "Never"), ("pip", "Only with picture-in-picture"), ("plain", "Only without it"))      # when four more videos are suggested
+AFTER = (("both", "Always"), ("pip", "Only when I use picture-in-picture"), ("plain", "Only when I don't use picture-in-picture"), ("off", "Never"))      # when four more videos are suggested
 RATES = [.25, .5, .75, 1, 1.25, 1.5, 1.75, 2]                              # the steps of Firefox and YouTube
 def change_rate(bus, name, vid, old, new):
     """Shift+. and Shift+, are one step faster and slower, both in the picture-in-picture window and on YouTube's page."""
@@ -736,7 +736,7 @@ class Overlay(Gtk.Application):
             b = Gtk.Button(image=Gtk.Image.new_from_pixbuf(icon(name, 18)), always_show_image=True, valign=Gtk.Align.CENTER); b.set_can_focus(False); b.set_tooltip_text(tip); b.connect("clicked", lambda *_: self.browser(what) if what in (go_to_tab, toggle_pip) else what()); head.pack_end(b, False, False, 0); return b
         self.tab = small("tab", "Go to the browser tab", go_to_tab); self.pip = small("pip", "Picture-in-picture", toggle_pip)
         self.eq = small("mix", "Sound mixing", self.show_mixer); self.finder = small("find", "Search YouTube", self.show_find)
-        self.nexts = small("after", "Suggested videos", self.show_after); self.short = Shortcuts(); self.keyer = small("keys", "Keyboard shortcuts", self.show_keys); self.keyer.set_no_show_all(not self.short.works); self.keyer.set_visible(self.short.works)
+        self.nexts = small("after", "Suggested videos when one ends", self.show_after); self.short = Shortcuts(); self.keyer = small("keys", "Keyboard shortcuts", self.show_keys); self.keyer.set_no_show_all(not self.short.works); self.keyer.set_visible(self.short.works)
         top = Gtk.Box(spacing=2); col.add(top); top.pack_start(self.artist, True, True, 0)
         self.speakers = {k: icon(k, 18) for k in ("mute", "low", "high")}
         self.speaker = Gtk.Button(image=Gtk.Image.new_from_pixbuf(self.speakers["high"]), always_show_image=True, valign=Gtk.Align.CENTER); self.speaker.set_can_focus(False); self.speaker.connect("clicked", self.toggle_mute)
@@ -990,8 +990,8 @@ class Overlay(Gtk.Application):
 
     # --- suggestions when a video ends
     def build_after(self, frame):
-        p = self.after_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, name="mix", no_show_all=True); frame.pack_start(p, False, False, 0); p.add(Gtk.Label(label="Suggest four more videos", name="small2", xalign=0)); g = Gtk.Grid(column_homogeneous=True, column_spacing=6, row_spacing=6); p.add(g); self.afters = {}
-        for n, (k, text) in enumerate(AFTER): b = self.afters[k] = Gtk.Button(label=text, name="preset", hexpand=True); b.set_can_focus(False); b.connect("clicked", lambda _b, k=k: self.set_after(k)); g.attach(b, n % 2, n // 2, 1, 1); lit(b, k == self.after)
+        p = self.after_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, name="mix", no_show_all=True); frame.pack_start(p, False, False, 0); p.add(Gtk.Label(label="When a video ends, show 4 suggested videos:", name="small2", xalign=0)); self.afters = {}
+        for k, text in AFTER: b = self.afters[k] = Gtk.Button(label=text, name="preset", hexpand=True); b.set_can_focus(False); b.connect("clicked", lambda _b, k=k: self.set_after(k)); p.add(b); lit(b, k == self.after)
         [c.show_all() for c in p.get_children()]
     def show_after(self): self.open_panel(self.after_box, not self.after_box.get_visible())
     def set_after(self, k):
@@ -1027,12 +1027,12 @@ class Overlay(Gtk.Application):
         if not self.allowed(): self.withdraw(); return
         self.touched = self.active = GLib.get_monotonic_time() / 1e6
         if self.pic: self.grid.hide(); self.veil(True); self.fill(); return
-        self.picks(self.grid, ideas, 188, 106, 2); b = Gtk.Button(label="Dismiss", name="preset", halign=Gtk.Align.CENTER, margin_top=6, visible=True); b.set_can_focus(False); b.connect("clicked", lambda *_: self.withdraw()); self.grid.attach(b, 0, 2, 2, 1); self.origin = self.origin or self.wanted(); self.grid.show(); GLib.timeout_add(80, lambda: self.onscreen() and False)
+        self.picks(self.grid, ideas, 188, 106, 2); b = Gtk.Button(label="Hide these suggestions", name="preset", halign=Gtk.Align.CENTER, margin_top=6, visible=True); b.set_can_focus(False); b.connect("clicked", lambda *_: self.withdraw()); self.grid.attach(b, 0, 2, 2, 1); self.origin = self.origin or self.wanted(); self.grid.show(); GLib.timeout_add(80, lambda: self.onscreen() and False)
     def fill(self):                                                      # four suggestions, as large as fits where the video was
         w, h = self.spot[2:]; self.filled = (w, h); tall = max(40, (h - 14) // 2 - 32); wide = min(w // 2 - 20, tall * 16 // 9)
         for c in self.cover_box.get_children(): self.cover_box.remove(c)
         g = Gtk.Grid(column_homogeneous=True, column_spacing=4, row_spacing=4, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, hexpand=True); self.picks(g, self.shown, wide, wide * 9 // 16, 1); g.show()
-        o = Gtk.Overlay(visible=True); o.add(g); x = Gtk.Button(image=Gtk.Image.new_from_pixbuf(icon("close", 18)), always_show_image=True, halign=Gtk.Align.END, valign=Gtk.Align.START, visible=True); x.set_can_focus(False); x.set_tooltip_text("Dismiss"); x.connect("clicked", lambda *_: self.withdraw()); o.add_overlay(x); self.cover_box.pack_start(o, True, True, 0)
+        o = Gtk.Overlay(visible=True); o.add(g); x = Gtk.Button(image=Gtk.Image.new_from_pixbuf(icon("close", 18)), always_show_image=True, halign=Gtk.Align.END, valign=Gtk.Align.START, visible=True); x.set_can_focus(False); x.set_tooltip_text("Hide these suggestions"); x.connect("clicked", lambda *_: self.withdraw()); o.add_overlay(x); self.cover_box.pack_start(o, True, True, 0)
     def veil(self, on):
         """Suggestions over the finished video. The video window stays open behind them, invisible so it can't shine through when this dims."""
         if on == self.cover_box.get_visible(): return
