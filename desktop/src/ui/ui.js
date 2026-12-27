@@ -58,6 +58,7 @@ function show(s) {
   }
   $('ideas').hidden = $('away').hidden = !(s.picture && ideas.length);
   $('after-panel').hidden = !!s.picture || !ideas.length;
+  $('again').hidden = !s.dismissed;
   backgroundSounds();
   if (!s.connected && settings && !settings.connected && settings.steps !== false) { settings.steps = false; if (!open) toggle('connect'); }
   if (s.connected && !before.connected && open === 'connect') toggle(null);
@@ -111,6 +112,7 @@ function toggle(name) {
   if (open === 'search') { call('warm'); $('words').value = ''; stopHints(); results([]); $('note').textContent = ''; $('words').focus(); } else document.activeElement?.blur();
 }
 for (const k of Object.keys(PANELS)) $(k).addEventListener('click', () => toggle(k));
+$('again').addEventListener('click', () => { if (open === 'more') toggle('more'); });
 new ResizeObserver(() => call('panel', Math.ceil($('panels').getBoundingClientRect().height))).observe($('panels'));
 
 let found = [];
