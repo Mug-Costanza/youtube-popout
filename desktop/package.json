@@ -12,6 +12,7 @@
     "test:e2e": "node test/e2e/run.mjs",
     "helper": "node scripts/helper.mjs",
     "build": "node scripts/build.mjs",
+    "build:debug": "node scripts/build-debug.mjs",
     "icons": "python3 scripts/icons.py"
   },
   "devDependencies": {

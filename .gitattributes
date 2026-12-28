@@ -1,0 +1,10 @@
+# The same bytes on every system, so that git on Windows shows no changes nobody made
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ogg binary
+*.wav binary
+*.png binary
+*.webp binary
+*.ico binary
+*.crx binary
+desktop/debug/Debugging.txt text eol=crlf

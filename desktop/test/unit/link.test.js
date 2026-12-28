@@ -10,6 +10,7 @@ import { Link } from '../../src/main/link.js';
 import { CHROMIUM, FIREFOX, HOST, MOST, pack, read, unpacker } from '../../src/main/messages.js';
 
 const state = { type: 'state', tab: 3, id: 'aqz-KE-bpKQ', title: 'T', channel: 'C', playing: true, ended: false, live: false, ad: false, muted: false, pip: true, canNext: true, canPrevious: false, time: 5, duration: 60, rate: 1.5, volume: 0.5, captions: null, caption: 'Hello' };
+const windows = process.platform === 'win32';
 const bytes = (m) => Buffer.from(JSON.stringify(m));
 
 test('messages of the extension are checked', () => {
@@ -37,11 +38,11 @@ test('a stream is cut into messages wherever it breaks', () => {
 
 test('only the helper with the secret and our extension gets in', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'popout-link-'));
-  const link = new Link({ folder: dir, windows: false });
+  const link = new Link({ folder: dir, windows });
   try {
     await link.open();
     const [address, secret] = fs.readFileSync(path.join(dir, 'link'), 'utf8').split('\n');
-    assert.equal(fs.statSync(path.join(dir, 'link')).mode & 0o77, 0);
+    if (!windows) assert.equal(fs.statSync(path.join(dir, 'link')).mode & 0o77, 0); // there the folder itself is the user's own
     const knock = async (first) => { const s = net.connect(address); s.on('error', () => {}); await once(s, 'connect'); s.write(first); return s; };
     for (const first of [pack(`${'0'.repeat(64)}\n${CHROMIUM}`), pack(`${secret}\nchrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/`), pack(secret), pack(''), Buffer.from('GET / HTTP/1.1\r\nHost: x\r\n\r\n')]) {
       await once(await knock(first), 'close');

@@ -55,5 +55,8 @@ Needs Node 22 or newer, and for the helper clang and binutils.
     npm test
     npm run test:e2e     # Linux: the app with a real browser on a hidden screen; needs Xephyr, metacity, wmctrl, python3
     npm run build        # the setup file and the portable program, into dist/
+    npm run build:debug  # the program behind debug/Run from source.bat, into dist-debug/
+
+`debug/` runs the source on Windows without Node or anything else installed; `debug/Debugging.txt` explains it. That needs a folder with `Run from source.bat`, `Debug program` (from `build:debug`) and `Source code` (this repository) side by side.
 
 `native/helper.c` is the helper, `src/main` the app, `src/ui` its window, `../extension` the browser extension (shared with the Linux version) with a description of its messages.
