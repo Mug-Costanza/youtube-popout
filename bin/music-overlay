@@ -700,12 +700,15 @@ class Stand:
     So this empty window has the name and the icon there, and always stays minimized: that way it never gets the keyboard when another window closes.
     A click on the icon opens it; that is passed on to the pop-out, and it is minimized again, which gives the keyboard back."""
     def __init__(self, app, clicked, closed):
-        w = self.win = Gtk.Window(title=NAME, decorated=False, app_paintable=True, default_width=1, default_height=1); app.add_window(w); self.at = None; self.clicked = clicked
+        w = self.win = Gtk.Window(title=NAME, decorated=False, app_paintable=True, default_width=1, default_height=1); app.add_window(w); self.at = None; self.heard = 0; self.clicked = clicked
         w.set_icon_from_file(ICON) if os.path.exists(ICON) else w.set_icon_name("multimedia-player")
         v = w.get_screen().get_rgba_visual(); v and w.set_visual(v); w.set_opacity(0); w.set_focus_on_map(False); w.stick()
-        w.connect("window-state-event", self.changed); w.connect("delete-event", lambda *_: closed() or True)
-    def changed(self, _w, e):
-        if e.changed_mask & Gdk.WindowState.ICONIFIED and not e.new_window_state & (Gdk.WindowState.ICONIFIED | Gdk.WindowState.WITHDRAWN): self.win.iconify(); self.clicked()
+        for e in ("window-state-event", "map-event", "focus-in-event"): w.connect(e, self.opened)      # not every window manager sends all of them
+        w.connect("delete-event", lambda *_: closed() or True)
+    def opened(self, _w, e):
+        if e.type == Gdk.EventType.WINDOW_STATE and not (e.changed_mask & Gdk.WindowState.ICONIFIED and not e.new_window_state & (Gdk.WindowState.ICONIFIED | Gdk.WindowState.WITHDRAWN)): return
+        now = GLib.get_monotonic_time() / 1e6; new = now - self.heard > .25; self.heard = now; self.win.iconify()
+        if new: self.clicked()
     def show(self, x, y):
         self.follow(x, y)
         if not self.win.get_visible(): self.win.iconify(); self.win.show()
@@ -1550,7 +1553,7 @@ def replace_older():
             a = open(f"/proc/{d}/cmdline").read().split("\0")[:-1]
             if len(a) < 2 or not os.path.basename(a[0]).startswith("python3") or a[2:] not in ([], ["show"]) or os.path.realpath(a[1]) != me: continue
             began = now - up + int(open(f"/proc/{d}/stat").read().rsplit(")", 1)[1].split()[19]) / os.sysconf("SC_CLK_TCK")
-            if began < new - 1: os.kill(int(d), 15); wait(lambda: not os.path.exists(f"/proc/{d}") or not open(f"/proc/{d}/cmdline").read(), 2)
+            if began < new - 1: os.kill(int(d), 15); wait(lambda: not os.path.exists(f"/proc/{d}") or ") Z " in open(f"/proc/{d}/stat").read(), 2); time.sleep(.1)      # until the bus knows it too
         except (OSError, ValueError, IndexError): pass
 
 if len(sys.argv) == 3 and sys.argv[1] == "skip": jump(Gio.bus_get_sync(Gio.BusType.SESSION), None, int(sys.argv[2]))
