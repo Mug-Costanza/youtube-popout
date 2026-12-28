@@ -23,6 +23,20 @@ let sliding = 0; // the volume slider is in the user's hand until then
 let said = ''; // a short message in place of the channel
 let saidUntil = 0;
 function tell(text) { said = text; saidUntil = Date.now() + 5000; show(state); setTimeout(() => show(state), 5100); }
+let cover = null; // the image for the video, also while it still loads
+let coverOf = null;
+function showCover(id, wanted) {
+  if (id !== coverOf) {
+    coverOf = id;
+    $('cover').replaceChildren(); // never the one of the video before
+    const img = cover = id ? Object.assign(new Image(), { alt: '', draggable: false }) : null;
+    if (img) {
+      img.onload = () => { if (cover === img && img.naturalWidth > 120) { $('cover').append(img); show(state); } }; // YouTube's stand-in for a missing one is 120 wide
+      img.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+    }
+  }
+  $('cover').hidden = !wanted || !$('cover').firstChild;
+}
 function show(s) {
   const before = state;
   state = s;
@@ -33,6 +47,7 @@ function show(s) {
   $('title').textContent = s.title || (s.id ? 'YouTube video' : nothing);
   $('title').title = s.title || '';
   $('channel').textContent = Date.now() < saidUntil ? said : s.ad ? 'Advert' : s.channel || (s.id ? '' : s.connected ? `Play a video on YouTube in ${s.browser}, or search` : settings?.connected ? 'Open your browser with YouTube' : 'See the steps below');
+  showCover(s.id ?? null, !s.picture);
   const canSeek = !!s.id && s.duration > 0 && !s.ad;
   $('bar').disabled = !canSeek;
   if (!seeking) { setRange($('bar'), canSeek ? s.time / s.duration : 0); $('time').textContent = !s.id ? '' : s.live ? 'Live' : canSeek ? `${clock(s.time)} / ${clock(s.duration)}` : ''; }
