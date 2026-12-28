@@ -1,7 +1,8 @@
 // One plain JSON object. Anything unexpected in the file falls back to the default.
 import fs from 'node:fs';
-import path from 'node:path';
+import { writeWhole } from './files.js';
 import { DEFAULT_WIDTH, MIN_WIDTH } from './layout.js';
+import { BROWSERS } from './messages.js';
 
 export const ACTIONS = ['show', 'playpause', 'back', 'forward', 'previous', 'next', 'faster', 'slower', 'captions', 'pip', 'tab'];
 export const AFTER = ['both', 'pip', 'plain', 'off']; // when four videos are suggested at the end of one: always, only with picture-in-picture, only without, never
@@ -27,6 +28,7 @@ export const clean = shape({
   inside: flag(true), // the picture goes into the window
   after: one(AFTER),
   connected: flag(false), // a browser has been connected before
+  browser: (v) => (typeof v === 'string' && Object.hasOwn(BROWSERS, v) ? v : null), // the one that was connected last
   shortcuts: shape(Object.fromEntries(ACTIONS.map((a) => [a, (v) => text(60)(v) ?? '']))),
   mixer: shape({ sub: slider(12), bass: slider(12), mids: slider(12), voices: slider(12), treble: slider(12), balance: slider(10), reverb: effect, lofi: effect }), // of the video's sound
   ambience: shape({ sounds: (v) => [0, 1].map((i) => sound(Array.isArray(v) ? v[i] : null)), always: flag(false) }),
@@ -36,9 +38,4 @@ export function load(file) {
   try { return clean(JSON.parse(fs.readFileSync(file, 'utf8'))); } catch { return clean({}); }
 }
 
-export function save(file, settings) {
-  const part = `${file}.new`;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(part, `${JSON.stringify(settings, null, 1)}\n`);
-  fs.renameSync(part, file); // so a crash never leaves half a file
-}
+export const save = (file, settings) => writeWhole(file, `${JSON.stringify(settings, null, 1)}\n`);

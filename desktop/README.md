@@ -9,7 +9,8 @@ A small always-on-top window that controls the YouTube video playing in your own
 - Four suggested videos when one ends: always, only with or only without picture-in-picture, or never
 - A sound mixer: sub, bass, mids, voices, treble, balance, reverb, lo-fi
 - Two background sounds at once, with or without a video
-- Shortcuts that work in any program, a tray icon, burn-in protection for OLED screens
+- Its own icon in the taskbar: one click shows or hides it. With nothing playing, it offers to open YouTube or to go on with your last video
+- Shortcuts that work in any program, an icon near the clock, burn-in protection for OLED screens
 
 What the Linux version has and this one doesn't: the mixer for other sites in the browser (here it changes YouTube only).
 
@@ -28,14 +29,17 @@ The browser may remind you about "developer mode extensions" when it starts; kee
 
 ## Use
 
-- × hides the window and puts the picture back into its tab. The tray icon shows it again; its menu has **Quit**.
+- × hides the window and puts the picture back into its tab. A click on its icon in the taskbar shows it again, and so does opening it from the Start menu. To end it, right-click the icon and choose **Close window**, or **Quit** at the icon near the clock.
+- With nothing playing, **Open YouTube** and **Go on with …** open the browser that was connected last.
 - Drag the window by the picture or any empty place, and any edge or corner to resize it. A click on the picture does nothing.
 - Picture-in-picture needs one key press in the YouTube page, which the pop-out does for you. If the browser doesn't accept that, its window comes forward for a moment.
 - If the picture doesn't fit well, switch off **Keep the picture inside this window** in the settings; it is then the browser's own window again.
 - Keys in the window: Space or K, J, L, arrows, M, C, Shift+P, Shift+N, Shift+, and Shift+. as on YouTube; / searches.
 - From other programs: `"YouTube Pop-out.exe" skip 10`, `skip -10`, `do playpause` (or `next`, `previous`, `faster`, `slower`, `captions`, `pip`, `tab`, `mute`, `show`).
 
-**If something goes wrong:** `%APPDATA%\YouTube Pop-out\log.txt` says what the app noticed; **Show the log file** in the settings leads there. It holds no titles, searches or user name.
+**If something goes wrong:** `%APPDATA%\YouTube Pop-out\log.txt` says what the app noticed; **Show the log file** in the settings leads there. It holds no titles, searches or user name. The last video, to go on with, is in `last.json` in the same folder and is sent nowhere.
+
+**Update:** open the newer setup file; your settings stay. If you use the portable program, end the old one first.
 
 **Remove:** uninstall it in Windows' settings and remove the extension in the browser. Settings stay in `%APPDATA%\YouTube Pop-out`; the portable version leaves that folder and its entries for the browsers (`NativeMessagingHosts\io.github.mug_costanza.youtube_popout` under `HKEY_CURRENT_USER\Software\…`).
 

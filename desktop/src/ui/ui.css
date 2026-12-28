@@ -77,6 +77,10 @@ input[type="range"]:disabled { opacity: .3; }
 #after .chip { flex: 1 1 45%; }
 .chip[aria-pressed="false"] { opacity: 1; }
 .chip[aria-pressed="true"] { background: #ffffff3d; box-shadow: inset 0 0 0 1px #ffffff38; }
+.big { display: block; width: 100%; padding: 8px 14px; margin-top: 8px; border-radius: 10px; font-size: 14px; color: #fff; background: #ffffff29; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.big:hover:not(:disabled) { background: #ffffff47; }
+#how { font-size: 14px; color: #eee; }
+#missing { margin-top: 10px; font-size: 12px; }
 #connect-panel ol { padding-left: 20px; display: grid; gap: 6px; }
 #connect-panel b { color: #fff; font-weight: 600; user-select: text; }
 #connect-panel h2 { font-size: 13px; margin-bottom: 6px; }

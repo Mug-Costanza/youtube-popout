@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { writeWhole } from './files.js';
 import { CHROMIUM, FIREFOX, pack, read, unpacker } from './messages.js';
 
 const same = (a, b) => a.length === b.length && timingSafeEqual(a, b);
@@ -26,11 +27,9 @@ export class Link extends EventEmitter {
   }
 
   async open() {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
     await new Promise((ok, no) => { this.server.once('error', no); this.server.listen(this.address, ok); });
     this.server.on('error', (e) => console.error('link:', e.message));
-    fs.writeFileSync(`${this.file}.new`, `${this.address}\n${this.secret}\n`, { mode: 0o600 });
-    fs.renameSync(`${this.file}.new`, this.file);
+    writeWhole(this.file, `${this.address}\n${this.secret}\n`, { mode: 0o600 });
   }
 
   close() {

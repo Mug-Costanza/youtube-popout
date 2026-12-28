@@ -4,7 +4,7 @@ RUN IT
 1. Quit the installed pop-out if it is open: right-click its icon near the clock, Quit. Only one can run at a time.
 2. Edit a file in "Source code\desktop\src", save, and double-click "Run from source.bat". Nothing needs to be installed.
 3. The black window shows errors and the log. It stays open after the pop-out has ended, so you can read them.
-   Quit the pop-out with its icon near the clock; the X only hides it. Then start the .bat again to see the next change.
+   Quit the pop-out with its icon near the clock, or right-click its icon in the taskbar, Close window. The X only hides it. Then start the .bat again to see the next change.
 If Windows says it protected your PC: More info, Run anyway. The files aren't signed.
 
 If you only changed the window (src\ui, src\audio), you needn't restart: click the pop-out and press F5.
@@ -33,6 +33,8 @@ desktop\src\main\main.js        the start: window, tray icon, what every button 
                  helper.js      talks to popout-helper.exe
                  layout.js      sizes and places of the window; sizing.js is resizing with the mouse
                  youtube.js     search and suggestions
+                 last.js         the last video, to go on with; programs.js finds the browser to open it in
+                 files.js        writes files whole or not at all
                  settings.js, shortcuts.js, sounds.js, commands.js, log.js     as they say
 desktop\src\ui\                 the window: index.html, ui.css, ui.js
 desktop\src\audio\              mixer.js, background sounds (ambience.js), their panel (panel.js)

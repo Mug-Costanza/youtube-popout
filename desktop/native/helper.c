@@ -284,7 +284,7 @@ static void press(int real) {
   say("key", w, 1, there);
 }
 static u32 number(const char **at) { u32 x = 0; while (**at == ' ') (*at)++; while (**at >= '0' && **at <= '9' && x < 100000) x = x * 10 + (u32)(*(*at)++ - '0'); return x; }
-static u32 orders(void *unused) { // lines: in X Y WIDTH HEIGHT | out | top 0 or 1 | key 0 or 1, the title as groups of four hexadecimal digits
+static u32 orders(void *unused) { // lines: in X Y WIDTH HEIGHT | out | top 0 or 1 | sleep 0 or 1 | key 0 or 1, the title as groups of four hexadecimal digits
   (void)unused;
   static char line[1400]; u32 k = 0;
   static u16 given[320];
@@ -296,6 +296,7 @@ static u32 orders(void *unused) { // lines: in X Y WIDTH HEIGHT | out | top 0 or
     if (line[0] == 'i') { for (int i = 0; i < 4; i++) asked[i] = (int)number(&at); PostThreadMessageW(mainthread, ORDER, 1, 0); }
     if (line[0] == 'o') PostThreadMessageW(mainthread, ORDER, 2, 0);
     if (line[0] == 't') PostThreadMessageW(mainthread, ORDER, 4, number(&at) != 0);
+    if (line[0] == 's') PostThreadMessageW(mainthread, ORDER, 5, number(&at) != 0);
     if (line[0] == 'k') {
       u32 real = number(&at), n = 0;
       while (*at == ' ') at++;
@@ -315,7 +316,7 @@ static void follow(HANDLE window) {
   if (!IsWindow(mine)) ExitProcess(2);
   u32 app = 0;
   GetWindowThreadProcessId(mine, &app);
-  SetTimer(0, 0, 200, 0); // also makes the queue the other thread writes to
+  u64 timer = SetTimer(0, 0, 200, 0); // also makes the queue the other thread writes to
   SetWinEventHook(0x800B, 0x800B, 0, changed, app, 0, 0); // the app's window moves
   SetWinEventHook(0x8001, 0x8003, 0, changed, 0, 0, 2); // windows close, appear, disappear
   say("ready", mine, (int)GetDpiForWindow(mine), (int)GetWindowLongPtrW(mine, -20));
@@ -326,6 +327,7 @@ static void follow(HANDLE window) {
     if (m.message == ORDER && m.w == 2) { let_go(); inside = 0; }
     if (m.message == ORDER && m.w == 3) { AcquireSRWLockExclusive(&lock); press((int)m.l); ReleaseSRWLockExclusive(&lock); }
     if (m.message == ORDER && m.w == 4) ontop = m.l != 0;
+    if (m.message == ORDER && m.w == 5) timer = SetTimer(0, timer, m.l ? 5000 : 200, 0); // the app's window is hidden, or shown again
     if (m.message == ORDER || m.message == 0x113) look(); else DispatchMessageW(&m);
   }
   let_go();

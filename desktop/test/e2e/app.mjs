@@ -1,5 +1,5 @@
 // Runs inside the real app: starts it as usual, opens a browser beside it, then uses both with a real mouse and keyboard. run.mjs starts this.
-import { app, BrowserWindow, Menu } from 'electron';
+import { app, BaseWindow, BrowserWindow, Menu, shell } from 'electron';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -32,6 +32,8 @@ let link; // the app's own
 const open = Link.prototype.open;
 Link.prototype.open = function first() { link = this; return open.call(this); };
 process.argv.length = 2;
+const pages = []; // never the browser of whoever runs this
+shell.openExternal = async (url) => { pages.push(url); };
 import('../../src/main/main.js');
 
 let win, browser;
@@ -55,17 +57,27 @@ async function click(sel, nth = 0) {
 const seconds = async () => { const m = /^(\d+):(\d+) \//.exec((await state()).time); return m ? m[1] * 60 + Number(m[2]) : -1; };
 const near = async (n) => Math.abs((await seconds()) - n) <= 2;
 
-const SHORT = 'jNQXAC9IVRw'; // 19 seconds, no adverts as a rule
+const SHORT = 'jNQXAC9IVRw'; // 19 seconds, no ads as a rule
 const LONG = 'aqz-KE-bpKQ';
 const PARTS = {
   async 'the steps for the first time'() {
     await until('the steps', () => visible('#connect-panel'));
     assert.equal((await state()).title, 'No browser connected');
     await shot('1-steps');
+    await click('#more'); // the switch for the steps is in the settings
+    await click('#connect');
+    await until('the steps again', () => visible('#connect-panel'), 5);
+    await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 0");
+    await until('a way back to the steps', () => visible('#steps'), 5);
+    assert.deepEqual([await visible('#youtube'), await visible('#resume')], [false, false]);
+    await sleep(400);
+    await shot('1-start');
+    await click('#steps');
+    await until('the steps once more', () => visible('#connect-panel'), 5);
   },
   async 'the browser connects and its video shows'() {
     browser = spawn(program, [`--user-data-dir=${profile}`, `--load-extension=${extension}`, '--disable-features=DisableLoadExtensionCommandLineSwitch', '--no-first-run', '--no-default-browser-check', '--password-store=basic', '--disable-sync', '--disable-component-update', '--mute-audio', '--autoplay-policy=no-user-gesture-required',
-      '--window-position=0,150', '--window-size=900,700', `https://www.youtube.com/watch?v=${LONG}`], { stdio: 'ignore', detached: true });
+      ...(process.env.ARGS?.split('|') ?? []), '--window-position=0,150', '--window-size=900,700', `https://www.youtube.com/watch?v=${LONG}`], { stdio: 'ignore', detached: true });
     await until('the video', async () => /Big Buck Bunny/i.test((await state()).title), 40);
     await until('it plays', async () => (await seconds()) >= 1, 40);
     assert.equal(await visible('#connect-panel'), false);
@@ -257,14 +269,59 @@ const PARTS = {
     await shot('9-sounds');
     await click('#mixer');
   },
+  async 'its place in the taskbar'() {
+    const stand = BaseWindow.getAllWindows().find((w) => w !== win);
+    assert.ok(/Big Buck Bunny/i.test(stand.getTitle()) && stand.isMinimized());
+    const list = () => execFileSync('wmctrl', ['-l'], { encoding: 'utf8' }).split('\n').filter((l) => /Bunny$/.test(l)).length;
+    assert.equal(list(), 1, 'an entry');
+    const icon = async () => { stand.restore(); await sleep(700); }; // what a click on it does
+    await icon();
+    assert.deepEqual([win.isVisible(), stand.isMinimized()], [false, true], 'one click hides the pop-out');
+    let news = 0;
+    const send = win.webContents.send;
+    win.webContents.send = function count(...a) { news++; return send.apply(this, a); };
+    await sleep(4000);
+    console.log(`     news to the hidden window in 4 s of a playing video: ${news}`);
+    assert.ok(news <= 1);
+    assert.equal(list(), 1, 'the icon stays');
+    await icon();
+    assert.deepEqual([win.isVisible(), stand.isMinimized()], [true, true], 'the next one brings it back');
+    await sleep(1500);
+    assert.ok(news >= 2, 'and it hears the news again');
+    win.webContents.send = send;
+    stand.restore();
+    await sleep(150);
+    stand.restore();
+    await sleep(700);
+    assert.equal(win.isVisible(), false, 'a double-click counts once');
+    await icon();
+    await js("window.popout.call('set', { onTop: false })");
+    await sleep(1200);
+    await icon();
+    assert.equal(win.isVisible(), true, 'not always on top: first to the front');
+    await js("window.popout.call('set', { onTop: true })");
+  },
   async 'hide, show, and the browser closing'() {
     await click('[data-do="close"]');
     assert.equal(win.isVisible(), false);
     app.emit('second-instance', {}, [], '', { command: { action: 'show' } });
     await until('it shows', () => win.isVisible(), 5);
     stop();
-    await until('the browser gone', async () => (await state()).title === 'No browser connected', 15);
+    await until('the browser gone', async () => (await state()).title === 'Nothing is playing', 15);
     assert.equal(await visible('#connect-panel'), false, 'the steps are only for the first time');
+    await until('what to do now', () => visible('#youtube'), 5);
+    assert.match(await js("document.getElementById('resume').textContent"), /Big Buck Bunny/i);
+    await sleep(400);
+    await shot('10-nothing');
+    await click('#resume');
+    assert.match(pages.at(-1), new RegExp(`^https://www\\.youtube\\.com/watch\\?v=${LONG}&t=\\d+s$`));
+    await click('#youtube');
+    assert.equal(pages.at(-1), 'https://www.youtube.com/');
+    assert.match(await js("document.getElementById('how').textContent"), /opening/);
+    await click('#search');
+    assert.equal(await visible('#start-panel'), false, 'one panel at a time');
+    await click('#search');
+    assert.equal(await visible('#start-panel'), true);
   },
 };
 app.whenReady().then(async () => {

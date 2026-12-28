@@ -1,7 +1,7 @@
 {
   "name": "youtube-popout-desktop",
   "productName": "YouTube Pop-out",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A small always-on-top window that controls the YouTube video in your browser",
   "private": true,
   "type": "module",

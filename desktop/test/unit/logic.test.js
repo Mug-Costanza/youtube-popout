@@ -5,7 +5,10 @@ import path from 'node:path';
 import test from 'node:test';
 import { commandFrom } from '../../src/main/commands.js';
 import * as layout from '../../src/main/layout.js';
+import { writeWhole } from '../../src/main/files.js';
+import * as lastVideo from '../../src/main/last.js';
 import { openLog } from '../../src/main/log.js';
+import { pathFrom } from '../../src/main/programs.js';
 import * as settings from '../../src/main/settings.js';
 import { accelerator, apply } from '../../src/main/shortcuts.js';
 import { Sizing } from '../../src/main/sizing.js';
@@ -95,6 +98,43 @@ test('settings survive anything in the file', () => temporary((dir) => {
   fs.writeFileSync(file, '{"x":');
   assert.deepEqual(settings.load(file), usual);
 }));
+
+test('a file is written whole or not at all', () => temporary((dir) => {
+  const file = path.join(dir, 'x.json');
+  writeWhole(file, 'old');
+  const busy = (times) => (a, b) => { if (times-- > 0) throw Object.assign(new Error('busy'), { code: 'EPERM' }); fs.renameSync(a, b); };
+  assert.throws(() => writeWhole(file, 'new', { rename: busy(9) }));
+  assert.equal(fs.readFileSync(file, 'utf8'), 'old');
+  writeWhole(file, 'new', { rename: busy(3) });
+  assert.equal(fs.readFileSync(file, 'utf8'), 'new');
+  assert.deepEqual(fs.readdirSync(dir), ['x.json']);
+}));
+
+test('the last video: a new one at once, then every half minute, and from the start if it was seen to the end', () => temporary((dir) => {
+  const v = { id: 'aqz-KE-bpKQ', title: 'A', duration: 600, time: 12.7 };
+  const first = lastVideo.next(null, v);
+  assert.deepEqual(first, { id: v.id, title: 'A', at: 12 });
+  assert.equal(lastVideo.next(first, { ...v, time: 40 }), null);
+  assert.equal(lastVideo.next(first, { ...v, time: 45 }).at, 45);
+  assert.equal(lastVideo.next(null, { ...v, time: 595 }).at, 0);
+  assert.equal(lastVideo.next({ ...first, title: '' }, v).title, 'A');
+  for (const not of [null, { ...v, ad: true }, { ...v, live: true }, { ...v, duration: 0 }]) assert.equal(lastVideo.next(null, not), null);
+  const file = path.join(dir, 'last.json');
+  assert.equal(lastVideo.load(file), null);
+  lastVideo.save(file, first);
+  assert.deepEqual(lastVideo.load(file), first);
+  assert.equal(lastVideo.url(first), 'https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=12s');
+  fs.writeFileSync(file, '{"id":"../../x","title":"A","at":1}');
+  assert.equal(lastVideo.load(file), null);
+}));
+
+test("a browser's program, from what Windows says", () => {
+  const say = (value) => `\r\nHKEY_LOCAL_MACHINE\\Software\\x\\brave.exe\r\n    (Standard)    REG_SZ    ${value}\r\n\r\n`;
+  const at = 'C:\\Program Files\\Brave (x)\\brave.exe';
+  assert.equal(pathFrom(say(at), 'brave.exe'), at);
+  assert.equal(pathFrom(say(`"${at}"`), 'brave.exe'), at);
+  for (const not of ['', say('C:\\x\\other.exe'), say('\\\\server\\brave.exe'), say('brave.exe')]) assert.equal(pathFrom(not, 'brave.exe'), null);
+});
 
 test('the log: problems and events, without the home folder, and it does not grow forever', () => temporary((dir) => {
   const was = console.error;
