@@ -6,13 +6,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Arch, build, Platform } from 'electron-builder';
 import { buildExtension } from './extension.mjs';
-import { buildHelper } from './helper.mjs';
+import { buildHelper, helper } from './helper.mjs';
 
 const root = path.join(import.meta.dirname, '..');
 process.chdir(root);
 process.env.ELECTRON_BUILDER_CACHE ??= path.join(root, 'node_modules', '.cache', 'electron-builder');
 process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
-buildHelper();
+// Windows has no clang as a rule: there POPOUT_HELPER names a finished helper, with its whole path, to take instead of building one
+if (process.env.POPOUT_HELPER) { fs.mkdirSync(path.dirname(helper), { recursive: true }); fs.copyFileSync(process.env.POPOUT_HELPER, helper); } else buildHelper();
 buildExtension();
 await build({ targets: Platform.WINDOWS.createTarget(['nsis', 'portable'], Arch.x64), config: { extends: path.join(root, 'electron-builder.config.mjs') }, publish: 'never' });
 for (const extra of ['builder-debug.yml', 'builder-effective-config.yaml', 'latest.yml']) fs.rmSync(path.join('dist', extra), { force: true });
