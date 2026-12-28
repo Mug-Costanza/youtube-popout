@@ -722,7 +722,7 @@ class Overlay(Gtk.Application):
         super().__init__(application_id="io.github.mug_costanza.YouTubePopout")
         self.win = None; self.name = None; self.meta = {}; self.art = None; self.dragging = False; self.pressed = None; self.setting = False; self.hold = 0
         self.playing = False; self.stream = None; self.level = 1; self.muted = False; self.loud = .5; self.polling = False; self.sending = False; self.queue = {}; self.changes = 0; self.pic = None; self.spot = None; self.asked = 0; self.sizing = None; self.origin = self.pushed = None; self.ideas = {}; self.offered = None; self.after = "both"; self.page = None; self.words_now = ""; self.noted = 0; self.last = (None, 1e9); self.mix = saved_mix(); self.mixing = self.again = False; self.ghost = self.watch_pic = None; self.ending = 0; self.picked = self.picking = None; self.inside = False; self.replaced = {}; self.one = threading.Lock(); self.mixed = None; self.sizes = {"video": VIDEO, "narrow": NARROW}
-        self.rate = 1; self.ticks = []; self.todo = []; self.home = (0, 0); self.step = 0; self.touched = self.shifted = self.active = GLib.get_monotonic_time() / 1e6
+        self.rate = 1; self.ear = None; self.stale = True; self.streams = []; self.listed = self.ear_tried = -1e9; self.ticks = []; self.todo = []; self.home = (0, 0); self.step = 0; self.touched = self.shifted = self.active = GLib.get_monotonic_time() / 1e6
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
@@ -1393,7 +1393,7 @@ class Overlay(Gtk.Application):
     def close(self):                                                     # hiding the overlay puts the video back in its tab
         self.show_find(False); self.dragging = False; self.sizing and self.end_sizing()
         if self.pic: self.close_picture(); self.undock()
-        self.win.hide()
+        self.win.hide(); self.deaf()                                     # nothing runs while it is hidden
 
     def hold_open(self): Gio.Application.hold(self); return True
 
@@ -1457,12 +1457,32 @@ class Overlay(Gtk.Application):
         except GLib.Error: done(None)
     def listen(self):
         if self.polling or self.sending: return
-        self.polling = True; before = self.changes
+        self.eavesdrop(); now = GLib.get_monotonic_time() / 1e6
+        if self.ear and not self.stale and now - self.listed < 5: return self.heard(self.streams)      # no stream has changed since the list was read
+        self.polling = True; self.stale = False; self.listed = now; before = self.changes
         def done(out):
             self.polling = False
-            if before != self.changes: return                            # the user moved the slider meanwhile, so this is old news
-            self.heard(read_streams(out or ""))
+            if before != self.changes: self.stale = True; return          # the user moved the slider meanwhile, so this is old news
+            self.streams = read_streams(out or ""); self.heard(self.streams)
         self.pactl(["list", "sink-inputs"], done)
+    def eavesdrop(self):
+        """One "pactl subscribe" says when a sound stream comes, goes or changes, so the list is read only then (and every 5 seconds, should it miss something) instead of twice a second.
+        Without it, when there is no sound server for example, the list is read at every look, as before."""
+        now = GLib.get_monotonic_time() / 1e6
+        if self.ear or now - self.ear_tried < 30: return
+        self.ear_tried = now
+        try: ear = Gio.Subprocess.new(["pactl", "subscribe"], Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+        except GLib.Error: return
+        self.ear = ear; self.stale = True; lines = Gio.DataInputStream.new(ear.get_stdout_pipe())
+        def heard(_s, res):
+            try: line = lines.read_line_finish_utf8(res)[0]
+            except GLib.Error: line = None
+            if line is None: lines.close(None); self.ear = None if self.ear is ear else self.ear; return      # it has ended
+            if "sink-input" in line: self.stale = True
+            lines.read_line_async(GLib.PRIORITY_DEFAULT, None, heard)
+        lines.read_line_async(GLib.PRIORITY_DEFAULT, None, heard)
+    def deaf(self):
+        if self.ear: self.ear.force_exit(); self.ear = None; self.ear_tried = -1e9
     def heard(self, streams):
         s = find_stream(streams, self.name or "", self.meta.get("xesam:title"), self.playing); self.stream = s and s["index"]; now = self.now()
         if not s and now: self.stream = "page"; self.level = now["volume"]; self.muted = now["muted"]      # which stream it is isn't certain: YouTube's own volume
@@ -1489,7 +1509,7 @@ class Overlay(Gtk.Application):
         if d: self.set_level((0 if self.muted else self.level) + .05 * d)
         return True
     def send(self):
-        self.changes += 1; self.show_level(); self.sending or self.flush()
+        self.changes += 1; self.stale = True; self.show_level(); self.sending or self.flush()
     def flush(self, *_):                                                 # one at a time; a fast drag only sends its newest value
         self.sending = bool(self.queue) and self.stream is not None
         if self.sending and self.stream == "page":
