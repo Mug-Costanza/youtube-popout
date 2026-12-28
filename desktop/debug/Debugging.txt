@@ -1,0 +1,64 @@
+DEBUGGING THE POP-OUT ON WINDOWS
+
+RUN IT
+1. Quit the installed pop-out if it is open: right-click its icon near the clock, Quit. Only one can run at a time.
+2. Edit a file in "Source code\desktop\src", save, and double-click "Run from source.bat". Nothing needs to be installed.
+3. The black window shows errors and the log. It stays open after the pop-out has ended, so you can read them.
+   Quit the pop-out with its icon near the clock; the X only hides it. Then start the .bat again to see the next change.
+If Windows says it protected your PC: More info, Run anyway. The files aren't signed.
+
+If you only changed the window (src\ui, src\audio), you needn't restart: click the pop-out and press F5.
+In a terminal, "Run from source.bat" test   runs the unit tests, and   "Run from source.bat" break   waits at the first line.
+
+It is written in JavaScript and runs in Electron: one "main" process (windows, files, the connection to the browser) and the
+window, which is a web page. Only the small helper is C.
+
+LOOK INSIDE
+- The window: click it, press F12. Elements, Console and breakpoints as for any web page.
+- The main process: open chrome://inspect in Chrome (brave://inspect, edge://inspect) and click "inspect" below Remote Target.
+  Sources has the files; click a line number for a breakpoint. If nothing is listed: Configure, add 127.0.0.1:9229.
+  This works only from your own computer.
+- The extension: chrome://extensions, "service worker" on its card shows background.js. For page.js and player.js press F12
+  on the YouTube page.
+- console.error("text", value) anywhere in src\main shows up in the black window and in the log.
+
+THE LOG
+"debug log.txt" beside the .bat, new at every start. The installed app keeps its own: Settings > "Show the log file".
+
+WHAT IS WHERE (in "Source code")
+desktop\src\main\main.js        the start: window, tray icon, what every button does. Begin here
+                 link.js        the connection to the browser (a named pipe)
+                 messages.js    which messages are accepted
+                 browsers.js    tells the browsers about the helper, puts the extension in place
+                 helper.js      talks to popout-helper.exe
+                 layout.js      sizes and places of the window; sizing.js is resizing with the mouse
+                 youtube.js     search and suggestions
+                 settings.js, shortcuts.js, sounds.js, commands.js, log.js     as they say
+desktop\src\ui\                 the window: index.html, ui.css, ui.js
+desktop\src\audio\              mixer.js, background sounds (ambience.js), their panel (panel.js)
+desktop\native\helper.c         in C: keeps the browser's picture behind the window's gap, presses the key, passes messages on
+extension\                      the browser extension; PROTOCOL.md describes its messages
+desktop\test\unit\              the tests
+desktop\debug\                  what starts all this
+bin\, mixer\, sounds\, *.sh     the Linux version
+
+AFTER CHANGING THE EXTENSION (extension\, or src\audio\mixer.js)
+Start "Run from source.bat" again, press the round arrow on the extension's card in chrome://extensions, and reload the
+YouTube tab. The browser reads it from %APPDATA%\YouTube Pop-out\browser\extension; edit the source, not that copy.
+
+BACK TO THE INSTALLED APP
+Start it. It puts its own helper and extension back by itself. Then press the round arrow on the extension's card once.
+Settings are shared by both; if a change of yours spoiled them, delete %APPDATA%\YouTube Pop-out\settings.json.
+
+THE HELPER (helper.c)
+The .bat uses the finished one. To build it you need Node, clang, and ld and objdump from binutils: on Linux
+"npm run helper" in the folder desktop. On Windows MSYS2 has these tools, but nobody has tried that yet.
+The result is desktop\out\popout-helper.exe. The .bat uses that file if it is there; delete it to get the original back.
+
+THE SETUP FILE
+Built on Linux: "npm ci", then "npm run build" in desktop; the result is in desktop\dist. "npm run build:debug" makes the
+folder "Debug program". Changes you make here don't get into the setup file until it is built again.
+
+GIT
+"Source code" is a git repository, on the branch "windows". Running it needs no git. If git says "dubious ownership", because
+Linux made the folder, it prints the command that fixes it. git diff shows what you changed; git restore . throws it all away.
