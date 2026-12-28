@@ -30,9 +30,14 @@
     <button data-do="playpause" id="play" data-icon-name="play" title="Play or pause (Space)" disabled></button>
     <button data-do="forward" data-icon-name="forward" title="Forward 10 seconds (L)" disabled></button>
     <button data-do="next" data-icon-name="next" title="Next (Shift+N)" disabled></button>
-    <button class="small" data-do="close" data-icon-name="close" title="Hide"></button></div>
+    <button class="small" data-do="close" data-icon-name="close" title="Hide. The icon in the taskbar brings it back"></button></div>
 </section>
 <section id="panels">
+  <div id="start-panel" hidden><p id="how"></p>
+    <button class="big" id="resume" hidden></button>
+    <button class="big" id="youtube">Open YouTube</button>
+    <button class="big" id="steps">Show me how to connect my browser</button>
+    <button class="chip" id="missing">My video doesn't show up here</button></div>
   <div id="after-panel" hidden><div id="after-ideas" class="videos"></div><p class="middle"><button class="chip" data-do="dismiss">Hide these suggestions</button></p></div>
   <form id="search-panel" hidden>
     <div class="row"><input id="words" type="search" placeholder="Search YouTube or paste a link" aria-label="Search YouTube" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hints"><button type="button" class="chip" id="page" hidden>More</button></div>
@@ -63,6 +68,7 @@
     <div id="shortcuts"></div>
     <p class="dim">Click a field and press the keys. Backspace switches it off.</p>
     <p><button class="chip" id="connect">Connect a browser</button> <button class="chip" id="log">Show the log file</button></p>
+    <p class="dim" id="version"></p>
     <details><summary>Sound credits</summary><ul id="credits" class="dim"></ul></details>
   </div>
 </section>

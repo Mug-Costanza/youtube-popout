@@ -1,14 +1,17 @@
-import { app, BrowserWindow, Menu, Tray, clipboard, globalShortcut, ipcMain, nativeImage, net, protocol, screen, session, shell } from 'electron';
+import { app, BaseWindow, BrowserWindow, Menu, Tray, clipboard, globalShortcut, ipcMain, nativeImage, net, protocol, screen, session, shell } from 'electron';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as browsers from './browsers.js';
 import { commandFrom } from './commands.js';
 import { Helper } from './helper.js';
+import * as lastVideo from './last.js';
 import * as layout from './layout.js';
 import { Link } from './link.js';
 import { openLog } from './log.js';
 import { BROWSERS } from './messages.js';
+import { programOf } from './programs.js';
 import * as settingsFile from './settings.js';
 import * as shortcuts from './shortcuts.js';
 import { Sizing } from './sizing.js';
@@ -33,6 +36,8 @@ process.on('uncaughtException', (e) => { console.error('not expected:', e.stack)
 process.on('unhandledRejection', (e) => { console.error('not expected:', e?.stack ?? e); });
 const file = path.join(app.getPath('userData'), 'settings.json');
 let settings = settingsFile.load(file);
+const lastFile = path.join(app.getPath('userData'), 'last.json');
+let last = lastVideo.load(lastFile);
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'popout', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.flac': 'audio/flac', '.opus': 'audio/ogg', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.webm': 'audio/webm' };
@@ -67,7 +72,10 @@ function change(patch) {
 function saveNow() {
   clearTimeout(saving);
   saving = null;
-  try { settingsFile.save(file, settings); } catch (e) { console.error('settings not saved:', e.message); }
+  try { settingsFile.save(file, settings); } catch (e) {
+    console.error('settings not saved:', e.message);
+    if (!quitting) saving = setTimeout(saveNow, 10000); // the file on the disk is still the old one, whole
+  }
 }
 
 // --- what is playing, as the browser says. What the user just set is shown at once, and older news about it is passed over for a moment
@@ -87,19 +95,38 @@ function pictureOpen() {
   const pip = !!link?.current?.state?.pip;
   return windows ? helper.picture === 'sure' ? !!link?.count : helper.picture === 'maybe' && pip : pip;
 }
+let toldHidden = '';
 const wantsIdeas = (withPicture) => settings.after === 'both' || settings.after === (withPicture ? 'pip' : 'plain');
 function show() {
+  if (win?.isDestroyed()) return; // while quitting, the browsers still say goodbye
   const v = video();
   if (v?.id !== shownVideo) { shownVideo = v?.id ?? null; for (const k of Object.keys(held)) delete held[k]; if (ideas.id !== shownVideo) ideas = { id: null, list: [], loading: null, away: false }; }
+  const seen = !win || win.isVisible();
+  remember(link?.current?.state);
+  if (v) opening = 0;
+  nameStand(v?.title);
   const open = pictureOpen();
   const ready = !!v?.ended && wantsIdeas(open) && ideas.id === v.id;
   const suggest = ready && !ideas.away;
-  if (v && settings.after !== 'off' && (v.ended || !v.live && v.duration && v.duration - v.time < 60)) look(v.id);
+  if (seen && v && settings.after !== 'off' && (v.ended || !v.live && v.duration && v.duration - v.time < 60)) look(v.id);
   setPicture(open && settings.inside);
-  say('state', { ...v, connected: link?.count ?? 0, browser: BROWSERS[link?.current?.browser] ?? '', picture, pip: open || !!v?.pip, ideas: suggest ? ideas.list.slice(0, 4) : [], dismissed: ready && ideas.away && ideas.list.length > 0 });
+  const news = { ...v, connected: link?.count ?? 0, browser: BROWSERS[link?.current?.browser] ?? '', picture, pip: open || !!v?.pip, ideas: suggest ? ideas.list.slice(0, 4) : [], dismissed: ready && ideas.away && ideas.list.length > 0, paired: settings.connected, last: last?.title ?? null, opening: Date.now() < opening };
+  if (seen) toldHidden = '';
+  else { // hidden, it needn't know every second how far the video is; the background sounds go by whether it plays
+    const now = JSON.stringify({ ...news, time: 0, caption: '' });
+    if (now === toldHidden) return;
+    toldHidden = now;
+  }
+  say('state', news);
   if (suggest && ideas.list.length && said !== v.id) { said = v.id; touch(); } // not dimmed from the start
 }
 let said = null;
+function remember(v) {
+  const now = lastVideo.next(last, v);
+  if (!now) return;
+  last = now;
+  try { lastVideo.save(lastFile, last); } catch (e) { console.error('last video not saved:', e.message); }
+}
 function look(id) {
   if (ideas.id === id) return;
   const mine = ideas = { id, list: [], away: false };
@@ -147,9 +174,21 @@ function press(title, n) {
   if (tries >= 2) real = true;
   helper.key(title, real);
 }
+let opening = 0; // until then the browser is on its way
+/** A page in the browser that has the extension, or else in the one that opens links. */
+async function openPage(url) {
+  opening = Date.now() + 20000;
+  setTimeout(show, 20100);
+  show();
+  const program = windows ? await programOf(settings.browser) : null;
+  if (!program) { shell.openExternal(url).catch((e) => { console.error('page not opened:', e.message); opening = 0; show(); }); return; }
+  const p = spawn(program, [url], { detached: true, stdio: 'ignore' });
+  p.on('error', (e) => { console.error('browser not started:', e.message); shell.openExternal(url).catch(() => {}); });
+  p.unref();
+}
 function play(v) {
   if (!youtube.isVideoId(v?.id)) return;
-  if (!link.count) { shell.openExternal(youtube.watchUrl(v.id)); return; }
+  if (!link.count) { openPage(youtube.watchUrl(v.id)); return; }
   note('Opening…');
   ask({ type: 'open', id: v.id }, { key: true }).then((a) => { if (!a.ok && !PROBLEMS[a.error]) note("The browser didn't open that video"); else show(); });
 }
@@ -220,15 +259,50 @@ function act(name, value) {
 }
 function reveal() {
   touch();
-  if (win.isVisible()) return;
+  if (win.isVisible()) { win.moveTop(); return; }
   win.showInactive();
+  win.moveTop();
   onTop();
+  awake(true);
   show();
 }
 function hide() { // the picture goes back into its tab
   if (link.current?.state?.pip) link.ask({ type: 'do', action: 'pip', on: false });
   helper.gap(null);
   win.hide();
+  awake(false);
+}
+let beat = null;
+function awake(on) { // hidden, nothing looks at the mouse or at other windows
+  clearInterval(beat);
+  beat = on ? setInterval(heartbeat, HEARTBEAT) : null;
+  helper.sleep(!on);
+}
+
+// --- its place in the taskbar. The pop-out itself can't have one: it must be a tool window (see open()), and Windows lists none of those.
+// So this empty window has the name and the icon there, and always stays minimized. A click on the icon opens it; that is passed on to
+// the pop-out, and it is minimized again. The icon stays while the pop-out is hidden, so there is always something to click
+let stand = null, clicked = 0, left = 0;
+function setStand() {
+  stand = new BaseWindow({ x: Math.round(base.x), y: Math.round(base.y), width: 1, height: 1, title: NAME, icon: path.join(ROOT, 'assets', 'icon.png'), frame: false, thickFrame: false, hasShadow: false, opacity: 0, resizable: false, maximizable: false, fullscreenable: false, show: false });
+  stand.on('restore', () => {
+    const again = Date.now() - clicked < 500; // the second half of a double-click
+    clicked = Date.now();
+    if (!again) iconClicked();
+    setImmediate(() => { if (!stand.isDestroyed()) stand.minimize(); }); // afterwards, so that Windows gives the keyboard to the window that is in front now
+  });
+  stand.on('close', (e) => { if (!quitting) { e.preventDefault(); leave(); } }); // "Close window" in the taskbar
+  stand.minimize();
+}
+function nameStand(title) { const name = title || NAME; if (stand && !stand.isDestroyed() && stand.getTitle() !== name) stand.setTitle(name); }
+function iconClicked() {
+  if (!win.isVisible()) reveal();
+  else if (settings.onTop || Date.now() - left < 1000) hide();
+  else { touch(); win.show(); win.moveTop(); } // it may be behind other windows: like any program, first it comes to the front
+}
+function leave() { // the picture goes back into its tab first
+  hide();
+  setTimeout(() => app.quit(), 400);
 }
 
 // --- the window: its real place is `home`; burn-in protection shows it a few pixels beside that
@@ -342,6 +416,7 @@ const CALLS = {
     return shell.openPath(mySounds());
   },
   extension: (what) => { if (placed && what === 'copy') clipboard.writeText(placed.extension); if (placed && what === 'show') shell.openPath(placed.folder); },
+  open: (what) => { touch(); if (what === 'last' && last) openPage(lastVideo.url(last)); if (what === 'youtube') openPage('https://www.youtube.com/'); },
   log: () => shell.showItemInFolder(path.join(app.getPath('userData'), 'log.txt')),
   panel(height) {
     const h = Math.max(0, Math.min(Math.round(Number(height) || 0), 700));
@@ -392,11 +467,12 @@ function open() {
   win.webContents.on('render-process-gone', (_e, why) => console.error('window gone:', why.reason));
   win.on('move', moved);
   if (windows) for (const e of ['focus', 'blur']) win.on(e, () => win.setBackgroundColor('#00000000')); // or Windows may draw a title bar over it
+  win.on('blur', () => { left = Date.now(); });
   win.on('close', (e) => { if (!quitting) { e.preventDefault(); hide(); } });
   win.webContents.once('did-finish-load', () => { win.show(); show(); if (windows) helper.start(placed?.program ?? path.join(process.resourcesPath, 'popout-helper.exe'), handleOf(win)); });
   win.loadURL(UI);
   for (const news of ['display-removed', 'display-metrics-changed']) screen.on(news, () => { if (sizing.active) resize('end'); onScreen(); });
-  setInterval(heartbeat, HEARTBEAT);
+  awake(true);
   setShortcuts();
 }
 const handleOf = (w) => { const b = w.getNativeWindowHandle(); return b.length >= 8 ? b.readBigUInt64LE() : BigInt(b.readUInt32LE()); };
@@ -435,7 +511,7 @@ else if (command) { console.error(`${NAME} is not open`); app.exit(1); } else {
     mix();
     let had = 0;
     link.on('change', () => { if (link.count !== had) { had = link.count; log('browsers connected:', had); } });
-    link.on('change', () => { if (link.count && !settings.connected) change({ connected: true }); show(); });
+    link.on('change', () => { const browser = link.current?.browser; if (link.count && (!settings.connected || settings.browser !== browser)) change({ connected: true, browser }); show(); });
     link.on('key', press);
     helper.on('picture', show);
     helper.on('line', (line) => log('helper:', line));
@@ -449,6 +525,7 @@ else if (command) { console.error(`${NAME} is not open`); app.exit(1); } else {
     }
     try { await link.open(); } catch (e) { console.error('link:', e.message); }
     open();
+    try { setStand(); } catch (e) { console.error('taskbar:', e.message); }
     try { setTray(); } catch (e) { console.error('tray:', e.message); }
   });
 }

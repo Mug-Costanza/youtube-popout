@@ -43,10 +43,10 @@ function show(s) {
   const ideas = s.ideas ?? [];
   document.body.classList.toggle('picture', !!s.picture);
   document.body.classList.toggle('offering', !!s.picture && ideas.length > 0);
-  const nothing = s.connected ? 'Nothing is playing' : 'No browser connected';
+  const nothing = s.connected || s.paired ? 'Nothing is playing' : 'No browser connected';
   $('title').textContent = s.title || (s.id ? 'YouTube video' : nothing);
   $('title').title = s.title || '';
-  $('channel').textContent = Date.now() < saidUntil ? said : s.ad ? 'Advert' : s.channel || (s.id ? '' : s.connected ? `Play a video on YouTube in ${s.browser}, or search` : settings?.connected ? 'Open your browser with YouTube' : 'See the steps below');
+  $('channel').textContent = Date.now() < saidUntil ? said : s.ad ? 'Ad' : s.channel || '';
   showCover(s.id ?? null, !s.picture);
   const canSeek = !!s.id && s.duration > 0 && !s.ad;
   $('bar').disabled = !canSeek;
@@ -75,10 +75,25 @@ function show(s) {
   $('after-panel').hidden = !!s.picture || !ideas.length;
   $('again').hidden = !s.dismissed;
   backgroundSounds();
+  showStart();
   if (!s.connected && settings && !settings.connected && settings.steps !== false) { settings.steps = false; if (!open) toggle('connect'); }
   if (s.connected && !before.connected && open === 'connect') toggle(null);
   if (before.id !== s.id && s.id && open === 'search' && picked) { picked = false; toggle(null); }
 }
+// Nothing to control: how to get a video in here, and the last one again. Only after a moment, because between two pages there is no video either
+let empty = 0; // since when
+function showStart() {
+  if (state.id || !settings) empty = 0; else if (!empty) { empty = Date.now(); setTimeout(showStart, 1600); }
+  $('start-panel').hidden = !empty || Date.now() - empty < 1500 || !!open || !!state.ideas?.length;
+  $('how').textContent = !state.paired ? 'Your browser has to be connected once. It takes a minute.' : state.opening ? 'Your browser is opening…' : 'Play a video on YouTube, and it shows up here.';
+  $('resume').hidden = !state.paired || !state.last;
+  if (state.last) $('resume').textContent = $('resume').title = `Go on with “${state.last}”`;
+  $('youtube').hidden = !state.paired;
+  $('steps').hidden = !!state.paired;
+  $('missing').hidden = !state.paired || !!state.connected || !!state.opening;
+}
+for (const [id, what] of [['resume', 'last'], ['youtube', 'youtube']]) $(id).addEventListener('click', () => call('open', what));
+for (const id of ['steps', 'missing']) $(id).addEventListener('click', () => toggle('connect'));
 let picked = false;
 $('bar').addEventListener('input', () => { seeking = true; const t = $('bar').value * state.duration; setRange($('bar'), $('bar').value); $('time').textContent = `${clock(t)} / ${clock(state.duration)}`; });
 $('bar').addEventListener('change', () => { seeking = false; run('seek', $('bar').value * state.duration); });
@@ -124,6 +139,7 @@ function toggle(name) {
   document.body.style.setProperty('--room', `${Math.max(200, Math.min(window.screen.availHeight - 335, 700))}px`); // what the narrowest window with the picture leaves
   open = name === open ? null : name;
   for (const [k, id] of Object.entries(PANELS)) { $(id).hidden = k !== open; $(k).setAttribute('aria-expanded', String(k === open)); }
+  showStart();
   if (open === 'mixer') ownSounds();
   if (open === 'search') { call('warm'); $('words').value = ''; stopHints(); results([]); $('note').textContent = ''; $('words').focus(); } else document.activeElement?.blur();
 }
@@ -341,7 +357,7 @@ on((name, value) => {
   else if (name === 'note') tell(value);
 });
 
-known(await call('ready'));
+{ const first = await call('ready'); known(first); $('version').textContent = `YouTube Pop-out ${first.version}`; }
 let sounds = [];
 try { ambience = await createAmbience(new URL('../../assets/ambience/', import.meta.url).href); ambience.own(await call('sounds')); ambience.set(settings.ambience); sounds = ambience.list(); } catch (e) { console.error('no ambience:', e); }
 $('credits').append(...sounds.filter((s) => s.author).map((s) => Object.assign(document.createElement('li'), { textContent: `${s.name}: ${s.author}, ${s.license}` })));

@@ -10,6 +10,7 @@ export class Helper extends EventEmitter {
   #p = null;
   #gap = '';
   #top = 'top 1';
+  #sleep = 'sleep 0';
   #ended = false;
 
   start(program, handle) {
@@ -28,6 +29,7 @@ export class Helper extends EventEmitter {
       p.on('error', (e) => { console.error('helper:', e.message); over(); });
       p.on('exit', (code) => { this.emit('line', `ended ${code}`); over(); });
       this.#say(this.#top);
+      this.#say(this.#sleep);
       if (this.#gap) this.#say(this.#gap);
     };
     go();
@@ -43,6 +45,8 @@ export class Helper extends EventEmitter {
   }
   /** Whether the window stays above others. */
   top(on) { this.#top = `top ${on ? 1 : 0}`; this.#say(this.#top); }
+  /** While the window is hidden, the helper looks after it every 5 seconds instead of 5 times a second. */
+  sleep(on) { this.#sleep = `sleep ${on ? 1 : 0}`; this.#say(this.#sleep); }
   key(title, real) {
     const units = Buffer.from(title.slice(0, 300), 'utf16le').swap16();
     this.#say(`key ${real ? 1 : 0} ${units.toString('hex')}`);
