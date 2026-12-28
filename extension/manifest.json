@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YouTube Pop-out",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Connects YouTube in this browser with the YouTube Pop-out player on this computer. Sends nothing anywhere else.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4HgGOThS/enjifBPd0XTmSz9omuMjQ9lqEE1ZyaEW6H5WDv12vIyd0+TW2iAetaBR3Xi/TVjG9j02OhCFvN49wXUsTvOSEuesKOpYGvPu5J0uJaFO6qw/nd8WzSnG7Dy/fOd+MTmsyi5U7mj8QBevfxm6M5nTLS6aUzlF4rkjEdROTzlVH8Cv8tyBohW226ZvpYI2ucRUP7Ajft6ow9TARcHcJlocB3OGgPtfnnsBVZMV2WUyx7U0HYTja3YhBUfKWXEEZHl4t1INxq45iQOXfc6/3xIffLLwU8bS15pDXqDL9oQ1l3CiBxJqaTZW3wmKGBDFAhsVCsE9zyFV1anZwIDAQAB",
   "minimum_chrome_version": "111",
