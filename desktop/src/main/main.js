@@ -386,7 +386,7 @@ function onTop() { win.setAlwaysOnTop(settings.onTop, 'floating'); helper.top(se
 
 let problems = {};
 function setShortcuts() { problems = shortcuts.apply(globalShortcut, settings.shortcuts, act); }
-const forWindow = () => ({ settings, problems, windows, folder: placed?.extension ?? null, version: app.getVersion() });
+const forWindow = () => ({ settings, problems, usual: settingsFile.SHORTCUTS, windows, folder: placed?.extension ?? null, version: app.getVersion() });
 
 const mix = () => link.tellAll({ type: 'mix', ...settings.mixer });
 

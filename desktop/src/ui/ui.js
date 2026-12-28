@@ -286,6 +286,7 @@ $('log').addEventListener('click', () => call('log'));
 async function set(patch) { known(await call('set', patch)); }
 function known(answer) {
   settings = { ...answer.settings, steps: settings?.steps };
+  usual = answer.usual ?? {};
   for (const b of $('after').children) b.setAttribute('aria-pressed', String(b.dataset.value === settings.after));
   for (const el of document.querySelectorAll('.needs-folder')) el.hidden = !answer.folder;
   const called = (keys) => keys.split('+').map((k) => KEYS[k] ?? k).join('+');
@@ -318,6 +319,9 @@ function known(answer) {
   }
 }
 for (const k of ['onTop', 'burnIn', 'inside']) $(k).addEventListener('change', () => set({ [k]: $(k).checked }));
+let usual = {}; // the shortcuts a new installation has
+$('keys-usual').addEventListener('click', () => set({ shortcuts: { ...usual } }));
+$('keys-off').addEventListener('click', () => set({ shortcuts: Object.fromEntries(Object.keys(settings.shortcuts).map((k) => [k, ''])) }));
 
 // --- the user's own background sounds, looked for again every time the mixer opens
 async function ownSounds() {

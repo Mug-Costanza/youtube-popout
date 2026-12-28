@@ -113,11 +113,12 @@ input[type="range"]:disabled { opacity: .3; }
 #more-panel summary { padding: 8px 0 2px; }
 #credits { padding-left: 18px; max-height: 120px; overflow: auto; }
 
-.grip { position: fixed; bottom: 0; width: 20px; height: 20px; background: linear-gradient(135deg, transparent 0 62%, #777 62% 68%, transparent 68% 78%, #777 78% 84%, transparent 84%); touch-action: none; }
+/* the bottom corners resize the window too; nothing is drawn there, the pointer shows it */
+.grip { position: fixed; bottom: 0; width: 20px; height: 20px; touch-action: none; }
 .grip.right { right: 0; cursor: nwse-resize; }
 .grip.left { left: 0; cursor: nesw-resize; transform: scaleX(-1); }
 
-/* the window's rim, for resizing like any other window; the bottom corners have the visible grips above */
+/* the window's rim, for resizing like any other window; the bottom corners have the grips above */
 .edge { position: fixed; touch-action: none; }
 .edge[data-side="0"] { left: 0; right: 0; height: 4px; cursor: ns-resize; }
 .edge[data-end="0"] { top: 0; bottom: 0; width: 5px; cursor: ew-resize; }

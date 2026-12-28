@@ -91,6 +91,14 @@ test('settings survive anything in the file', () => temporary((dir) => {
   assert.deepEqual(settings.clean(null), usual);
   assert.deepEqual(settings.clean({ width: 'x', onTop: 1, after: 'sometimes', shortcuts: { next: 5 }, junk: true }), usual);
   for (const after of settings.AFTER) assert.equal(settings.clean({ after }).after, after);
+  // the usual shortcuts: for a new file and for an old one with none set; off stays off afterwards, and the user's own are kept
+  const none = Object.fromEntries(settings.ACTIONS.map((a) => [a, '']));
+  assert.deepEqual(usual.shortcuts, settings.SHORTCUTS);
+  assert.deepEqual(settings.clean({ shortcuts: none }).shortcuts, settings.SHORTCUTS);
+  assert.deepEqual(settings.clean({ ...usual, shortcuts: none }).shortcuts, none);
+  assert.deepEqual(settings.clean({ shortcuts: { ...none, next: 'Ctrl+Alt+N' } }).shortcuts, { ...none, next: 'Ctrl+Alt+N' });
+  for (const keys of Object.values(settings.SHORTCUTS)) assert.equal(accelerator(keys), keys);
+  assert.equal(new Set(Object.values(settings.SHORTCUTS)).size, settings.ACTIONS.length);
   assert.deepEqual(settings.clean({ mixer: { bass: 99, lofi: -3, voices: 'x', reverb: 4 } }).mixer, { sub: 0, bass: 12, mids: 0, voices: 0, treble: 0, balance: 0, reverb: 4, lofi: 0 });
   const file = path.join(dir, 'a', 'settings.json');
   settings.save(file, { ...usual, x: 5 });
@@ -163,7 +171,7 @@ test('commands and keys', () => {
   assert.equal(accelerator('Ctrl+Alt+N'), 'Ctrl+Alt+N');
   for (const not of ['N', 'Shift+N', 'Ctrl+Nope']) assert.equal(accelerator(not), null);
   const system = { unregisterAll() {}, isRegistered: () => false, register: (k) => k !== 'Ctrl+T' };
-  assert.deepEqual(apply(system, { ...settings.clean({}).shortcuts, pip: 'Ctrl+P', tab: 'Ctrl+T', next: 'N' }, () => {}), { next: 'modifier', tab: 'Already in use' });
+  assert.deepEqual(apply(system, { ...Object.fromEntries(settings.ACTIONS.map((a) => [a, ''])), pip: 'Ctrl+P', tab: 'Ctrl+T', next: 'N' }, () => {}), { next: 'modifier', tab: 'Already in use' });
 });
 
 test('own background sounds: only audio files of that one folder', () => temporary((dir) => {

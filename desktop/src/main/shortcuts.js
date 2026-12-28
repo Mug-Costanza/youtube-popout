@@ -1,4 +1,4 @@
-// Optional shortcuts that work in any program. Off until the user sets them.
+// Shortcuts that work in any program. settings.js has the usual ones; the user can change each or switch it off.
 import { ACTIONS } from './settings.js';
 
 const KEY = /^(?:[A-Z0-9]|F(?:[1-9]|1[0-9]|2[0-4])|Space|Left|Right|Up|Down|Home|End|PageUp|PageDown|Insert|Delete|[,./;'\[\]\\=-])$/;

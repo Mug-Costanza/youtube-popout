@@ -34,6 +34,7 @@ The browser may remind you about "developer mode extensions" when it starts; kee
 - Drag the window by the picture or any empty place, and any edge or corner to resize it. A click on the picture does nothing.
 - Picture-in-picture needs one key press in the YouTube page, which the pop-out does for you. If the browser doesn't accept that, its window comes forward for a moment.
 - If the picture doesn't fit well, switch off **Keep the picture inside this window** in the settings; it is then the browser's own window again.
+- In any program: hold **Alt** and **Shift** and press **K** to play or pause, **J** and **L** to go back and forward, **N** and **P** for the next and the previous video, **,** and **.** for the speed, **C** for captions, **I** for picture-in-picture, **G** to go to the browser tab, **Y** to show or hide the pop-out. The settings change them or switch them off.
 - Keys in the window: Space or K, J, L, arrows, M, C, Shift+P, Shift+N, Shift+, and Shift+. as on YouTube; / searches.
 - From other programs: `"YouTube Pop-out.exe" skip 10`, `skip -10`, `do playpause` (or `next`, `previous`, `faster`, `slower`, `captions`, `pip`, `tab`, `mute`, `show`).
 

@@ -119,7 +119,8 @@ export function mixerPanel({ settings, sounds = [], onChange = () => {}, onFolde
       if (Number(input.value) !== x) input.value = x
       const at = (v) => (v - min) / (max - min)
       // the thumb's middle travels 14 px less than the track is long
-      const place = (v) => `calc(${at(v) * 100}% + ${7 - at(v) * 14}px)`
+      // at the very ends the color goes all the way, or a short gray piece would stick out beside it
+      const place = (v) => (at(v) <= 0 ? '0%' : at(v) >= 1 ? '100%' : `calc(${at(v) * 100}% + ${7 - at(v) * 14}px)`)
       input.style.setProperty('--from', place(Math.min(x, 0)))
       input.style.setProperty('--to', place(Math.max(x, 0)))
       output.value = words(key, x)
