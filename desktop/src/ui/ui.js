@@ -250,27 +250,24 @@ for (const [value, name] of [['both', 'Always'], ['pip', 'Only when I use pictur
 }
 // --- connecting a browser: one step at a time, and the app does what it can itself
 const BROWSER = { // where each browser has the switch and the button
-  chrome: { name: 'Chrome', switch: 'in its top right corner', load: 'near the top left' },
-  brave: { name: 'Brave', switch: 'in its top right corner', load: 'near the top left' },
-  edge: { name: 'Edge', switch: 'on its left side, near the bottom', load: 'near the top right' },
+  chrome: { name: 'Chrome', icon: 'the three dots ⋮', sign: '⋮', last: 'Click Manage Extensions.', after: '›  Manage Extensions', switch: 'in its top right corner', load: 'near the top left' },
+  brave: { name: 'Brave', icon: 'the three lines ≡', sign: '≡', last: '', after: '', switch: 'in its top right corner', load: 'near the top left' },
+  edge: { name: 'Edge', icon: 'the three dots …', sign: '…', last: 'Click Manage extensions.', after: '›  Manage extensions', switch: 'on its left side, near the bottom', load: 'near the top right' },
 };
 let installed = null; // the browsers found on this computer, once known
-let connecting = null;
 function go(to) {
   const step = to === 'pick' && installed && !installed.length ? 'other' : to;
   for (const el of $('connect-panel').querySelectorAll('[data-step]')) el.hidden = el.dataset.step !== step;
   $('other-back').hidden = !installed?.length;
-  if (['1', '2', '3'].includes(step)) call('extension', 'copy'); // whatever was copied meanwhile, the address is there for step 3
+  if (['1', '2', '3', '4'].includes(step)) call('extension', 'copy'); // whatever was copied meanwhile, the address is there for step 4
   $('connect-panel').scrollTop = 0;
 }
 async function openExtensions(browser) {
-  connecting = browser;
-  for (const el of $('connect-panel').querySelectorAll('[data-say]')) el.textContent = BROWSER[browser][el.dataset.say];
+  for (const el of $('connect-panel').querySelectorAll('[data-say]')) { el.textContent = BROWSER[browser][el.dataset.say]; el.hidden = !el.textContent; }
   await call('extension', 'page', browser);
   go('1');
 }
 for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => go(b.dataset.go));
-$('reopen').addEventListener('click', () => { if (connecting) call('extension', 'page', connecting); });
 for (const id of ['setup-youtube', 'done-youtube']) $(id).addEventListener('click', () => call('open', 'youtube'));
 $('finish').addEventListener('click', () => { if (open === 'connect') toggle('connect'); });
 for (const b of document.querySelectorAll('.copy')) b.addEventListener('click', () => { call('extension', 'copy'); b.textContent = 'Copied'; });
