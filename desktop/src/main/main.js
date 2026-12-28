@@ -417,7 +417,7 @@ const CALLS = {
     try { fs.mkdirSync(mySounds(), { recursive: true }); } catch { return "Couldn't create the folder"; }
     return shell.openPath(mySounds());
   },
-  /** For connecting a browser: 'browsers' lists the ones found here, 'page' opens the Extensions page of one and copies the folder's address. */
+  /** For connecting a browser: 'browsers' lists the ones found here, 'page' brings one of them up and copies the folder's address. */
   async extension(what, browser) {
     if (what === 'browsers') {
       const found = [];
@@ -433,8 +433,9 @@ const CALLS = {
     if (!program) return false;
     chosen = browser;
     clipboard.writeText(placed.extension);
-    const p = spawn(program, ['chrome://extensions/'], { detached: true, stdio: 'ignore' }); // every one of them knows the page by this name too
-    p.on('error', (e) => console.error('extensions page not opened:', e.message));
+    // Chrome doesn't open chrome://extensions when a program asks for it, only when the user does: so just the browser, and the steps lead there
+    const p = spawn(program, [], { detached: true, stdio: 'ignore' });
+    p.on('error', (e) => console.error('browser not started:', e.message));
     p.unref();
     return true;
   },
