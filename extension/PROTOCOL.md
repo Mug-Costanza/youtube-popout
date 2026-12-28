@@ -27,9 +27,10 @@ Both sides check every message: a video ID matches `^[A-Za-z0-9_-]{11}$`, number
 
 ## Pop-out to extension
 
-Each may have `n`, a whole number that comes back in `done`. All but `open` act on the video in the last `state`, or on `tab` if that is given.
+Each may have `n`, a whole number that comes back in `done`. All but `open` and `mix` act on the video in the last `state`, or on `tab` if that is given.
 
 - `{type: "do", action}`: `play`, `pause`, `playpause`, `next`, `previous`, `mute`, `captions`, `pip`, `tab`. `mute`, `captions` and `pip` switch over, or take `on: true | false`. `tab` brings the video's tab to the front of its window and asks the system to show that window. `pip` may show the tab for a moment and sends `key`.
 - `{type: "seek", time}`, `{type: "skip", seconds}`
 - `{type: "volume", value?, muted?}`, `{type: "rate", value}` (0.25 to 2)
+- `{type: "mix", sub?, bass?, mids?, voices?, treble?, balance?, reverb?, lofi?}`: the sound of every YouTube page, now and until the next such message. Bands -12 to 12 (decibels), balance -10 (left) to 10, reverb and lofi 0 to 10; what is missing is 0. Only the copy of the extension that comes with the Windows version has the mixer for it; elsewhere nothing happens.
 - `{type: "open", id}`: the video takes the place of the current one, in its tab and in its picture-in-picture window, which stays open. A playlist, live stream or pinned tab is left alone (only paused), and a new tab opens; likewise if there is no video. May send `key`. `done` comes when it plays.

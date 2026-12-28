@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { buildExtension } from '../../scripts/extension.mjs';
 import { CHROMIUM, HOST } from '../../src/main/messages.js';
 
 const here = import.meta.dirname;
@@ -17,7 +18,13 @@ const wrapper = path.join(work, 'host.sh');
 fs.writeFileSync(wrapper, `#!/bin/sh\nexec '${process.execPath}' '${path.join(here, 'host.mjs')}' '${data}' "$1" 2>'${work}/host.log'\n`, { mode: 0o755 });
 fs.mkdirSync(path.join(profile, 'NativeMessagingHosts'), { recursive: true });
 fs.writeFileSync(path.join(profile, 'NativeMessagingHosts', `${HOST}.json`), JSON.stringify({ name: HOST, description: 'test', path: wrapper, type: 'stdio', allowed_origins: [CHROMIUM] }));
-const env = { ...process.env, HOME: work, WORK: work, PROFILE: profile, EXTENSION: process.env.EXTENSION ?? path.join(root, '..', 'extension'), BROWSER: browser };
+// The test's own copy of the extension also says what the mixer in the page does; host.mjs writes that to the file `meter`
+const extension = path.join(work, 'extension');
+fs.cpSync(buildExtension(), extension, { recursive: true });
+fs.appendFileSync(path.join(extension, 'mixer.js'), "\nsetInterval(() => { const m = document.querySelector('#movie_player video')?.[Symbol.for('popout-player.mixer')]; dispatchEvent(new CustomEvent('popout-meter', { detail: JSON.stringify(m ? { ...m.meter(), ...m.get() } : null) })); }, 300);\n");
+fs.appendFileSync(path.join(extension, 'page.js'), "\naddEventListener('popout-meter', (e) => { try { chrome.runtime.sendMessage(JSON.parse(e.detail)); } catch {} });\n");
+fs.appendFileSync(path.join(extension, 'background.js'), "\nchrome.runtime.onMessage.addListener((meter) => tell({ type: 'meter', meter }));\n");
+const env = { ...process.env, HOME: work, WORK: work, PROFILE: profile, EXTENSION: extension, BROWSER: browser };
 const p = spawn('timeout', [process.env.SECONDS ?? '120', 'python3', path.join(here, 'hidden.py'), '1280', '900', path.join(root, 'node_modules', 'electron', 'dist', 'electron'), `--user-data-dir=${data}`, '--password-store=basic', '--mute-audio', path.join(here, 'app.mjs')], { env, stdio: ['ignore', 'inherit', process.env.VERBOSE ? 'inherit' : 'ignore'] });
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => p.kill('SIGTERM'));
 p.on('close', (code) => {

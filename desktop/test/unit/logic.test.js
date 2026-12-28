@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { commandFrom } from '../../src/main/commands.js';
 import * as layout from '../../src/main/layout.js';
+import { openLog } from '../../src/main/log.js';
 import * as settings from '../../src/main/settings.js';
 import { accelerator, apply } from '../../src/main/shortcuts.js';
 import { Sizing } from '../../src/main/sizing.js';
@@ -87,11 +88,27 @@ test('settings survive anything in the file', () => temporary((dir) => {
   assert.deepEqual(settings.clean(null), usual);
   assert.deepEqual(settings.clean({ width: 'x', onTop: 1, after: 'sometimes', shortcuts: { next: 5 }, junk: true }), usual);
   for (const after of settings.AFTER) assert.equal(settings.clean({ after }).after, after);
+  assert.deepEqual(settings.clean({ mixer: { bass: 99, lofi: -3, voices: 'x', reverb: 4 } }).mixer, { sub: 0, bass: 12, mids: 0, voices: 0, treble: 0, balance: 0, reverb: 4, lofi: 0 });
   const file = path.join(dir, 'a', 'settings.json');
   settings.save(file, { ...usual, x: 5 });
   assert.equal(settings.load(file).x, 5);
   fs.writeFileSync(file, '{"x":');
   assert.deepEqual(settings.load(file), usual);
+}));
+
+test('the log: problems and events, without the home folder, and it does not grow forever', () => temporary((dir) => {
+  const was = console.error;
+  console.error = () => {};
+  try {
+    const log = openLog(dir, 'C:\\Users\\Someone');
+    log('browsers connected:', 1);
+    console.error('link:', 'no C:\\Users\\Someone\\x');
+    const text = fs.readFileSync(path.join(dir, 'log.txt'), 'utf8');
+    assert.match(text, /Z browsers connected: 1\n.*Z PROBLEM link: no ~\\x\n$/);
+    fs.appendFileSync(path.join(dir, 'log.txt'), 'x'.repeat(600000));
+    log('new');
+    assert.ok(fs.statSync(path.join(dir, 'log.txt')).size < 100 && fs.existsSync(path.join(dir, 'log-old.txt')));
+  } finally { console.error = was; }
 }));
 
 test('commands and keys', () => {

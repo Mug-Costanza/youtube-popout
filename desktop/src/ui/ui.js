@@ -106,6 +106,7 @@ function card(v) {
 let open = null;
 const PANELS = { search: 'search-panel', mixer: 'mixer-panel', more: 'more-panel', speed: 'speed-panel', connect: 'connect-panel' };
 function toggle(name) {
+  document.body.style.setProperty('--room', `${Math.max(200, Math.min(window.screen.availHeight - 335, 700))}px`); // what the narrowest window with the picture leaves
   open = name === open ? null : name;
   for (const [k, id] of Object.entries(PANELS)) { $(id).hidden = k !== open; $(k).setAttribute('aria-expanded', String(k === open)); }
   if (open === 'mixer') ownSounds();
@@ -216,6 +217,7 @@ for (const [value, name] of [['both', 'Always'], ['pip', 'Only when I use pictur
   $('after').append(b);
 }
 for (const [id, what] of [['copy', 'copy'], ['reveal', 'show']]) $(id).addEventListener('click', () => { call('extension', what); if (what === 'copy') $('copy').textContent = 'Copied'; });
+$('log').addEventListener('click', () => call('log'));
 async function set(patch) { known(await call('set', patch)); }
 function known(answer) {
   settings = { ...answer.settings, steps: settings?.steps };
@@ -328,7 +330,7 @@ known(await call('ready'));
 let sounds = [];
 try { ambience = await createAmbience(new URL('../../assets/ambience/', import.meta.url).href); ambience.own(await call('sounds')); ambience.set(settings.ambience); sounds = ambience.list(); } catch (e) { console.error('no ambience:', e); }
 $('credits').append(...sounds.filter((s) => s.author).map((s) => Object.assign(document.createElement('li'), { textContent: `${s.name}: ${s.author}, ${s.license}` })));
-mixer = mixerPanel({ mixing: false, settings: { ambience: settings.ambience }, sounds, onChange: changed, onFolder: async () => { const problem = await call('folder'); if (problem) tell(problem); } });
+mixer = mixerPanel({ settings: { mixer: settings.mixer, ambience: settings.ambience }, sounds, onChange: changed, onFolder: async () => { const problem = await call('folder'); if (problem) tell(problem); } });
 $('mixer-panel').append(mixer);
 $('hush').addEventListener('click', () => { const a = { ...settings.ambience, always: false }; mixer.update({ ambience: a }); changed({ ambience: a }, 'ambience'); });
 backgroundSounds();

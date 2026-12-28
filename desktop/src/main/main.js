@@ -7,6 +7,7 @@ import { commandFrom } from './commands.js';
 import { Helper } from './helper.js';
 import * as layout from './layout.js';
 import { Link } from './link.js';
+import { openLog } from './log.js';
 import { BROWSERS } from './messages.js';
 import * as settingsFile from './settings.js';
 import * as shortcuts from './shortcuts.js';
@@ -27,6 +28,9 @@ if (windows) app.setAppUserModelId('io.github.mug-costanza.youtube-popout');
 else if (process.env.DISPLAY && !app.commandLine.hasSwitch('ozone-platform')) app.commandLine.appendSwitch('ozone-platform', 'x11');
 app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaSessionService'); // the media keys belong to the browser
 
+const log = openLog(app.getPath('userData'));
+process.on('uncaughtException', (e) => { console.error('not expected:', e.stack); });
+process.on('unhandledRejection', (e) => { console.error('not expected:', e?.stack ?? e); });
 const file = path.join(app.getPath('userData'), 'settings.json');
 let settings = settingsFile.load(file);
 
@@ -308,6 +312,8 @@ let problems = {};
 function setShortcuts() { problems = shortcuts.apply(globalShortcut, settings.shortcuts, act); }
 const forWindow = () => ({ settings, problems, windows, folder: placed?.extension ?? null, version: app.getVersion() });
 
+const mix = () => link.tellAll({ type: 'mix', ...settings.mixer });
+
 const CALLS = {
   ready: () => { show(); return forWindow(); },
   do: act,
@@ -336,6 +342,7 @@ const CALLS = {
     return shell.openPath(mySounds());
   },
   extension: (what) => { if (placed && what === 'copy') clipboard.writeText(placed.extension); if (placed && what === 'show') shell.openPath(placed.folder); },
+  log: () => shell.showItemInFolder(path.join(app.getPath('userData'), 'log.txt')),
   panel(height) {
     const h = Math.max(0, Math.min(Math.round(Number(height) || 0), 700));
     if (h === panel || win.isDestroyed()) return;
@@ -354,11 +361,12 @@ const CALLS = {
   resize: (phase, side, end) => { if (phase === 'start' || phase === 'end') resize(phase, Math.sign(side) || 0, Math.sign(end) || 0); },
   set(patch) {
     touch();
-    const allowed = ['onTop', 'burnIn', 'inside', 'after', 'shortcuts', 'ambience'];
+    const allowed = ['onTop', 'burnIn', 'inside', 'after', 'shortcuts', 'mixer', 'ambience'];
     const given = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k)));
     change(given);
     if ('onTop' in given) onTop();
     if ('burnIn' in given) settle();
+    if ('mixer' in given) mix();
     if ('shortcuts' in given) setShortcuts();
     if ('after' in given) ideas.away = false;
     if ('inside' in given || 'after' in given) show();
@@ -380,6 +388,8 @@ function open() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   onTop();
   onScreen();
+  win.webContents.on('console-message', (e) => { if (e.level === 'error') console.error('window:', e.message); });
+  win.webContents.on('render-process-gone', (_e, why) => console.error('window gone:', why.reason));
   win.on('move', moved);
   if (windows) for (const e of ['focus', 'blur']) win.on(e, () => win.setBackgroundColor('#00000000')); // or Windows may draw a title bar over it
   win.on('close', (e) => { if (!quitting) { e.preventDefault(); hide(); } });
@@ -422,9 +432,14 @@ else if (command) { console.error(`${NAME} is not open`); app.exit(1); } else {
     s.on('will-download', (e) => e.preventDefault());
     protocol.handle('popout', serve);
     link = new Link({ folder: app.getPath('userData'), windows });
+    mix();
+    let had = 0;
+    link.on('change', () => { if (link.count !== had) { had = link.count; log('browsers connected:', had); } });
     link.on('change', () => { if (link.count && !settings.connected) change({ connected: true }); show(); });
     link.on('key', press);
     helper.on('picture', show);
+    helper.on('line', (line) => log('helper:', line));
+    log(`started ${app.getVersion()}, ${process.platform} ${process.getSystemVersion()}, screens ${screen.getAllDisplays().map((d) => `${d.size.width}x${d.size.height} at ${d.scaleFactor * 100}%`).join(', ')}`);
     if (windows && app.isPackaged) {
       const folder = path.join(app.getPath('userData'), 'browser');
       try {

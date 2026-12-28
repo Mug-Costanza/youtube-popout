@@ -14,6 +14,7 @@ export class Link extends EventEmitter {
   #all = new Set(); // { socket, browser, state, since }
   #n = 0;
   #waiting = new Map();
+  #greeting = null;
 
   constructor({ folder, windows }) {
     super();
@@ -49,6 +50,7 @@ export class Link extends EventEmitter {
       clearTimeout(late);
       one = { socket, browser: from === FIREFOX ? 'firefox' : 'chromium', state: null, since: 0 };
       this.#all.add(one);
+      if (this.#greeting) socket.write(this.#greeting);
       this.emit('change');
     }, () => socket.destroy()));
     socket.on('error', () => {});
@@ -85,6 +87,12 @@ export class Link extends EventEmitter {
   /** The browser whose video is playing, or else the one that played last. */
   get current() { return [...this.#all].sort((a, b) => (!!b.state?.playing - !!a.state?.playing) || (!!b.state - !!a.state) || b.since - a.since)[0] ?? null; }
   get count() { return this.#all.size; }
+
+  /** Tells every browser, now and whenever one connects. */
+  tellAll(message) {
+    this.#greeting = pack(message);
+    for (const c of this.#all) c.socket.write(this.#greeting);
+  }
 
   /** Asks the current browser for something. Resolves to { ok, error, n }; never rejects. */
   ask(message, patience = 45000) {

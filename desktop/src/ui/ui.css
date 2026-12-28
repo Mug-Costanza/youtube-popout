@@ -46,7 +46,7 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 12px; heigh
 input[type="range"]:disabled { opacity: .3; }
 #volume { width: 76px; flex: none; }
 
-#panels > * { padding: 0 14px 18px; }
+#panels > * { padding: 0 14px 18px; max-height: var(--room, 700px); overflow-y: auto; scrollbar-width: thin; }
 #words { width: 100%; font: inherit; color: #eee; background: #ffffff14; border: 1px solid #ffffff1f; border-radius: 99px; padding: 5px 14px; outline: none; user-select: text; }
 #words:focus { border-color: #ffffff59; }
 #words::-webkit-search-cancel-button { display: none; }

@@ -50,12 +50,16 @@ test('only the helper with the secret and our extension gets in', async () => {
     const brave = await knock(Buffer.concat([pack(`${secret}\n${CHROMIUM}`), pack({ type: 'hello', version: 1, browser: 'brave' }), pack({ ...state, playing: false })]));
     while (!link.current?.state) await once(link, 'change');
     assert.equal(link.current.browser, 'brave');
+    const heard = [];
+    brave.on('data', unpacker((b) => heard.push(JSON.parse(b))));
+    link.tellAll({ type: 'mix', bass: 3 }); // to those that are there, and to those that come later
     const fox = await knock(Buffer.concat([pack(`${secret}\n${FIREFOX}`), pack({ ...state, title: 'Fox' })]));
     while (link.current.browser !== 'firefox') await once(link, 'change');
     assert.equal(link.current.state.title, 'Fox'); // what plays goes first
-    fox.on('data', unpacker((b) => { const m = JSON.parse(b); fox.write(pack({ type: 'done', n: m.n, ok: m.type === 'seek', error: 'invalid' })); }));
+    fox.on('data', unpacker((b) => { const m = JSON.parse(b); if (m.type === 'mix') { heard.push(m); return; } fox.write(pack({ type: 'done', n: m.n, ok: m.type === 'seek', error: 'invalid' })); }));
     assert.equal((await link.ask({ type: 'seek', time: 4 })).ok, true);
     assert.deepEqual(await link.ask({ type: 'x' }), { n: 2, ok: false, error: 'invalid' });
+    assert.deepEqual(heard, [{ type: 'mix', bass: 3 }, { type: 'mix', bass: 3 }]);
     const waits = link.ask({ type: 'seek', time: 4 });
     fox.destroy();
     await waits;

@@ -125,6 +125,7 @@ static void bridge(const u8 *origin, u32 originlength) {
     pipe = NONE;
     CloseHandle(p);
     ReleaseSRWLockExclusive(&lock);
+    to_browser("{\"type\":\"mix\"}", 14); // the app is gone, and with it what it did to the sound
   }
 }
 

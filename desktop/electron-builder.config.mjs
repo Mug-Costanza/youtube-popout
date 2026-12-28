@@ -5,7 +5,7 @@ export default {
   files: ['package.json', 'src/**', 'assets/**'],
   extraResources: [
     { from: 'out/popout-helper.exe', to: 'popout-helper.exe' }, // a program and files for the browser can't be started from inside the archive
-    { from: process.env.POPOUT_EXTENSION ?? '../extension', to: 'extension', filter: ['*.js', '*.json', '*.png'] },
+    { from: 'out/extension', to: 'extension', filter: ['*.js', '*.json', '*.png'] },
   ],
   asar: true,
   npmRebuild: false,

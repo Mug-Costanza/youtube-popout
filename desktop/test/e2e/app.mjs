@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { Helper } from '../../src/main/helper.js';
+import { Link } from '../../src/main/link.js';
 
 const { SHOTS: shots, WORK: work, PROFILE: profile, EXTENSION: extension, BROWSER: program } = process.env;
 app.setPath('music', path.join(work, 'music')); // never the user's own folder
@@ -27,6 +28,9 @@ Helper.prototype.key = function key(title) {
   try { execFileSync('wmctrl', ['-Fa', execFileSync('wmctrl', ['-l'], { encoding: 'utf8' }).split('\n').map((l) => l.split(/\s+/).slice(3).join(' ')).find((t) => t.includes(title)) ?? '-'], { stdio: 'ignore' }); } catch { return; }
   setTimeout(() => x('key q'), 250);
 };
+let link; // the app's own
+const open = Link.prototype.open;
+Link.prototype.open = function first() { link = this; return open.call(this); };
 process.argv.length = 2;
 import('../../src/main/main.js');
 
@@ -177,10 +181,36 @@ const PARTS = {
     await click('#after-panel .chip');
     assert.equal(await visible('#after-panel'), false);
   },
+  async 'the sound mixer works in the page, and stops with the app'() {
+    await js(`window.popout.call('play', { id: '${LONG}' })`);
+    await until('a video', async () => /Big Buck Bunny/i.test((await state()).title) && (await seconds()) >= 1, 25);
+    await js("window.popout.call('do', 'seek', 60)");
+    const sound = () => { try { return JSON.parse(fs.readFileSync(path.join(work, 'meter'), 'utf8')); } catch { return null; } }; // written by host.mjs, see run.mjs
+    await sleep(1500);
+    assert.equal(await sound(), null, 'untouched before');
+    await click('#mixer');
+    const slider = (n, v) => js(`(() => { const r = document.querySelector('#mixer-panel > *').shadowRoot.querySelectorAll('input[type=range]')[${n}]; r.value = ${v}; r.dispatchEvent(new Event('input')); })()`);
+    await slider(3, 5);
+    await slider(6, 4);
+    await sleep(400);
+    await shot('9-mixer');
+    await until('mixing', async () => { const m = await sound(); return m?.state === 'mixing' && m.voices === 5 && m.reverb === 4 && m.input.rms > 0 && m.output.rms > 0; }, 15);
+    console.log(`     ${JSON.stringify(await sound())}`);
+    const at = await seconds();
+    await sleep(2500);
+    assert.ok((await seconds()) > at, 'the video goes on');
+    link.close(); // as when the app ends: its connection breaks
+    await until('the plain sound again', async () => { const m = await sound(); return m.voices === 0 && m.reverb === 0; }, 10);
+    await link.open();
+    await until('mixed again', async () => (await sound()).voices === 5, 15);
+    await js("(() => { const r = document.querySelector('#mixer-panel > *').shadowRoot; [...r.querySelectorAll('button')].find((b) => b.textContent === 'Reset all').click(); })()");
+    await until('reset', async () => (await sound()).voices === 0, 5);
+    await click('#mixer');
+  },
   async 'background sounds'() {
     await click('#mixer');
     assert.equal(await js("document.querySelector('#mixer-panel > *').shadowRoot.querySelectorAll('select')[0].options.length > 16"), true);
-    assert.equal(await js("document.querySelector('#mixer-panel > *').shadowRoot.querySelectorAll('input[type=range]').length"), 2, 'no sliders for the sound of the video');
+    assert.equal(await js("document.querySelector('#mixer-panel > *').shadowRoot.querySelectorAll('input[type=range]').length"), 10);
     await sleep(300);
     await shot('9-sounds');
     await click('#mixer');

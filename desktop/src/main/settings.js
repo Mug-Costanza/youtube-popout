@@ -13,6 +13,8 @@ const place = (v) => (Number.isFinite(v) ? Math.round(v) : null);
 const text = (max) => (v) => (typeof v === 'string' && v.length <= max ? v : null);
 const shape = (fields) => (v) => Object.fromEntries(Object.entries(fields).map(([k, f]) => [k, f(v?.[k])]));
 const sound = shape({ id: text(220), volume: number(0, 10, 5) });
+const slider = (most) => number(-most, most, 0);
+const effect = number(0, 10, 0);
 const width = (usual) => (v) => Math.round(number(MIN_WIDTH, 8000, usual)(v));
 
 export const clean = shape({
@@ -26,6 +28,7 @@ export const clean = shape({
   after: one(AFTER),
   connected: flag(false), // a browser has been connected before
   shortcuts: shape(Object.fromEntries(ACTIONS.map((a) => [a, (v) => text(60)(v) ?? '']))),
+  mixer: shape({ sub: slider(12), bass: slider(12), mids: slider(12), voices: slider(12), treble: slider(12), balance: slider(10), reverb: effect, lofi: effect }), // of the video's sound
   ambience: shape({ sounds: (v) => [0, 1].map((i) => sound(Array.isArray(v) ? v[i] : null)), always: flag(false) }),
 });
 

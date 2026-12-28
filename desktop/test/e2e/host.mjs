@@ -13,6 +13,7 @@ process.stdin.on('data', unpacker((b) => {
   const { type } = JSON.parse(b);
   if (type === 'hello') hello = Buffer.from(b);
   if (type === 'state' || type === 'none') state = Buffer.from(b);
+  if (type === 'meter') { const f = path.join(folder, '..', 'meter'); fs.writeFileSync(`${f}.new`, JSON.stringify(JSON.parse(b).meter)); fs.renameSync(`${f}.new`, f); return; }
   app?.write(pack(Buffer.from(b)));
 }, () => process.exit(1)));
 process.stdin.on('end', () => process.exit(0));
@@ -23,6 +24,6 @@ function knock() {
   const s = net.connect(address, () => { app = s; for (const m of [`${secret}\n${origin}`, hello, state]) if (m) s.write(pack(m)); });
   s.on('data', unpacker((b) => process.stdout.write(pack(Buffer.from(b))), () => s.destroy()));
   s.on('error', () => {});
-  s.on('close', () => { app = null; setTimeout(knock, 500); });
+  s.on('close', () => { if (app === s) process.stdout.write(pack('{"type":"mix"}')); app = null; setTimeout(knock, 500); });
 }
 knock();
