@@ -4,13 +4,14 @@ A small always-on-top window that controls the YouTube video playing in your own
 
 - Play, pause, skip, seek, volume, speed and captions
 - A YouTube search with suggestions as you type; the video you pick replaces the current one in the same tab
+- The video's cover beside the title while the picture is closed
 - The browser's picture-in-picture sits inside the window; move and resize them as one
 - Four suggested videos when one ends: always, only with or only without picture-in-picture, or never
 - A sound mixer: sub, bass, mids, voices, treble, balance, reverb, lo-fi
 - Two background sounds at once, with or without a video
 - Shortcuts that work in any program, a tray icon, burn-in protection for OLED screens
 
-What the Linux version has and this one doesn't: the video's cover beside the controls when the picture is closed, and the mixer for other sites in the browser (here it changes YouTube only).
+What the Linux version has and this one doesn't: the mixer for other sites in the browser (here it changes YouTube only).
 
 ## Install
 

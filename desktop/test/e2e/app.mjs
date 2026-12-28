@@ -40,6 +40,7 @@ const js = (code) => win.webContents.executeJavaScript(code);
 const visible = (sel) => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && e.getClientRects().length > 0; })()`);
 const state = () => js(`({ title: document.getElementById('title').textContent, channel: document.getElementById('channel').textContent, time: document.getElementById('time').textContent, icon: document.getElementById('play').dataset.icon,
   speed: document.getElementById('speed').textContent, picture: document.body.classList.contains('picture'), volume: Number(document.getElementById('volume').value), pip: document.getElementById('pip').className })`);
+const cover = (id = '') => js(`(() => { const i = document.querySelector('#cover:not([hidden]) img'); return !!i && i.naturalWidth === 320 && i.getClientRects().length > 0 && i.src.includes('/${id}'); })()`);
 const shot = async (name) => { if (shots) await x(`shot ${path.join(shots, `${name}.png`)}`); };
 async function click(sel, nth = 0) {
   await sleep(150);
@@ -70,6 +71,45 @@ const PARTS = {
     assert.equal(await visible('#connect-panel'), false);
     await shot('2-playing');
   },
+  async 'the cover beside the controls'() {
+    await until('it', () => cover(LONG), 10);
+    const at = win.getBounds();
+    const row = () => js("[document.getElementById('title').clientWidth, document.getElementById('bar').clientWidth, document.documentElement.scrollHeight]");
+    const narrow = await row();
+    console.log(`     title and bar in a window ${at.width} wide: ${narrow}`);
+    assert.deepEqual([at.width, at.height, narrow[2]], [380, 122, 122], 'the window keeps its height');
+    assert.ok(narrow[0] >= 100 && narrow[1] > 340, 'room for the title, and the bar has the full width');
+    await shot('2-cover-narrow');
+    const pull = async (by) => { // the left edge
+      const b = win.getBounds();
+      await x(`move ${b.x + 2} ${b.y + 60}`);
+      await x('down');
+      for (let i = 1; i <= 10; i++) { await x(`move ${b.x + 2 + (by * i) / 10} ${b.y + 60}`); await sleep(25); }
+      await x('up');
+      await sleep(400);
+    };
+    await pull(-320);
+    assert.deepEqual([win.getBounds().width, win.getBounds().height], [700, 122]);
+    await shot('2-cover-wide');
+    await pull(320);
+    assert.equal(win.getBounds().width, 380);
+    await click('#play'); // paused, so that no news of the browser comes in between
+    await until('paused', async () => (await state()).icon === 'play');
+    await sleep(900);
+    const news = (s) => win.webContents.send('news', 'state', { connected: 1, title: 'x', ...s });
+    news({ id: 'aaaaaaaaaaa' });
+    await sleep(100);
+    assert.equal(await cover(), false, 'another video: the old cover is gone at once');
+    await sleep(1500);
+    assert.deepEqual([(await state()).title, await cover()], ['x', false], 'none for a video without one');
+    news({});
+    await sleep(100);
+    assert.equal(await cover(), false, 'none without a video');
+    await js("window.popout.call('ready').then(() => 0)");
+    await until('it again', () => cover(LONG), 5);
+    await click('#play');
+    await until('playing', async () => (await state()).icon === 'pause');
+  },
   async 'play, pause, seek, speed, volume'() {
     await click('#play');
     await until('paused', async () => (await state()).icon === 'play');
@@ -98,6 +138,7 @@ const PARTS = {
     await click('#pip');
     await until('the picture', async () => (await state()).picture, 15);
     console.log(`     key presses: ${presses}`);
+    assert.equal(await cover(), false, 'no cover beside the picture');
     assert.ok(win.getBounds().height > before.height + 200);
     await sleep(800);
     await shot('3-picture');
@@ -174,6 +215,7 @@ const PARTS = {
     assert.equal(await visible('#ideas .video'), false);
     await click('#pip');
     await until('no picture', async () => !(await state()).picture, 10);
+    await until('the cover of the new video', () => cover(SHORT), 5);
     await js("window.popout.call('set', { after: 'both' })");
     await until('them below the controls', () => js("document.querySelectorAll('#after-ideas .video').length === 4"), 10);
     await sleep(900);
