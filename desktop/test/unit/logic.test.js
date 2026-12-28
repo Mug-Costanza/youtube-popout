@@ -88,6 +88,8 @@ test('burn-in protection', () => {
 test('settings survive anything in the file', () => temporary((dir) => {
   const usual = settings.clean({});
   assert.equal(usual.after, 'both');
+  assert.equal(usual.startup, true);
+  assert.equal(settings.clean({ startup: false }).startup, false);
   assert.deepEqual(settings.clean(null), usual);
   assert.deepEqual(settings.clean({ width: 'x', onTop: 1, after: 'sometimes', shortcuts: { next: 5 }, junk: true }), usual);
   for (const after of settings.AFTER) assert.equal(settings.clean({ after }).after, after);

@@ -290,7 +290,8 @@ function known(answer) {
   for (const b of $('after').children) b.setAttribute('aria-pressed', String(b.dataset.value === settings.after));
   for (const el of document.querySelectorAll('.needs-folder')) el.hidden = !answer.folder;
   const called = (keys) => keys.split('+').map((k) => KEYS[k] ?? k).join('+');
-  for (const k of ['onTop', 'burnIn', 'inside']) $(k).checked = settings[k];
+  for (const k of ['onTop', 'burnIn', 'inside', 'startup']) $(k).checked = settings[k];
+  $('startup-row').hidden = !answer.canStart;
   for (const [action, name] of Object.entries(NAMES)) {
     let row = document.querySelector(`[data-shortcut="${action}"]`);
     if (!row) {
@@ -318,7 +319,7 @@ function known(answer) {
     row.querySelector('small').textContent = problem === 'modifier' ? 'Needs Ctrl, Alt or Win' : problem;
   }
 }
-for (const k of ['onTop', 'burnIn', 'inside']) $(k).addEventListener('change', () => set({ [k]: $(k).checked }));
+for (const k of ['onTop', 'burnIn', 'inside', 'startup']) $(k).addEventListener('change', () => set({ [k]: $(k).checked }));
 let usual = {}; // the shortcuts a new installation has
 $('keys-usual').addEventListener('click', () => set({ shortcuts: { ...usual } }));
 $('keys-off').addEventListener('click', () => set({ shortcuts: Object.fromEntries(Object.keys(settings.shortcuts).map((k) => [k, ''])) }));

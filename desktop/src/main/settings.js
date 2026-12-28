@@ -30,6 +30,7 @@ const fields = shape({
   onTop: flag(true),
   burnIn: flag(true),
   inside: flag(true), // the picture goes into the window
+  startup: flag(true), // Windows starts the app when the user signs in, so that its icon is always in the taskbar
   after: one(AFTER),
   connected: flag(false), // a browser has been connected before
   browser: (v) => (typeof v === 'string' && Object.hasOwn(BROWSERS, v) ? v : null), // the one that was connected last

@@ -382,11 +382,19 @@ function heartbeat() {
   if (want.dim !== dim) { dim = want.dim; say('level', { dim }); }
   if (want.shift && !sizing.active) { shifted = at; stepAt = (stepAt + 1) % layout.SHIFTS.length; settle(); }
 }
+// Windows starts the installed app with the user's session: a program can't pin itself to the taskbar, but this keeps its icon there.
+// Not the portable program, which may be moved or deleted, and not a run from the source.
+const atLogin = process.argv.includes('--at-login');
+const canStart = windows && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE && !process.env.POPOUT_SOURCE;
+function startup() {
+  if (!canStart) return;
+  try { app.setLoginItemSettings({ openAtLogin: settings.startup, name: NAME, args: ['--at-login'] }); } catch (e) { console.error('start with Windows:', e.message); }
+}
 function onTop() { win.setAlwaysOnTop(settings.onTop, 'floating'); helper.top(settings.onTop); if (!windows) win.setVisibleOnAllWorkspaces(true); }
 
 let problems = {};
 function setShortcuts() { problems = shortcuts.apply(globalShortcut, settings.shortcuts, act); }
-const forWindow = () => ({ settings, problems, usual: settingsFile.SHORTCUTS, windows, folder: placed?.extension ?? null, version: app.getVersion() });
+const forWindow = () => ({ settings, problems, usual: settingsFile.SHORTCUTS, canStart, windows, folder: placed?.extension ?? null, version: app.getVersion() });
 
 const mix = () => link.tellAll({ type: 'mix', ...settings.mixer });
 
@@ -459,11 +467,12 @@ const CALLS = {
   resize: (phase, side, end) => { if (phase === 'start' || phase === 'end') resize(phase, Math.sign(side) || 0, Math.sign(end) || 0); },
   set(patch) {
     touch();
-    const allowed = ['onTop', 'burnIn', 'inside', 'after', 'shortcuts', 'mixer', 'ambience'];
+    const allowed = ['onTop', 'burnIn', 'inside', 'startup', 'after', 'shortcuts', 'mixer', 'ambience'];
     const given = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k)));
     change(given);
     if ('onTop' in given) onTop();
     if ('burnIn' in given) settle();
+    if ('startup' in given) startup();
     if ('mixer' in given) mix();
     if ('shortcuts' in given) setShortcuts();
     if ('after' in given) ideas.away = false;
@@ -492,7 +501,7 @@ function open() {
   if (windows) for (const e of ['focus', 'blur']) win.on(e, () => win.setBackgroundColor('#00000000')); // or Windows may draw a title bar over it
   win.on('blur', () => { left = Date.now(); });
   win.on('close', (e) => { if (!quitting) { e.preventDefault(); hide(); } });
-  win.webContents.once('did-finish-load', () => { win.show(); show(); if (windows) helper.start(placed?.program ?? path.join(process.resourcesPath, 'popout-helper.exe'), handleOf(win)); });
+  win.webContents.once('did-finish-load', () => { if (atLogin && settings.connected) awake(false); else win.show(); show(); if (windows) helper.start(placed?.program ?? path.join(process.resourcesPath, 'popout-helper.exe'), handleOf(win)); });
   win.loadURL(UI);
   for (const news of ['display-removed', 'display-metrics-changed']) screen.on(news, () => { if (sizing.active) resize('end'); onScreen(); });
   awake(true);
@@ -546,6 +555,7 @@ else if (command) { console.error(`${NAME} is not open`); app.exit(1); } else {
         browsers.register(folder);
       } catch (e) { console.error('not set up for the browsers:', e.message); }
     }
+    startup();
     try { await link.open(); } catch (e) { console.error('link:', e.message); }
     open();
     try { setStand(); } catch (e) { console.error('taskbar:', e.message); }

@@ -29,6 +29,7 @@ The browser may remind you about "developer mode extensions" when it starts; kee
 
 ## Use
 
+- The installed pop-out starts with Windows, hidden, so its icon is always in the taskbar; the settings switch that off. (A program can't pin itself to the taskbar. To pin it yourself, right-click its icon there and choose **Pin to taskbar**.)
 - × hides the window and puts the picture back into its tab. A click on its icon in the taskbar shows it again, and so does opening it from the Start menu. To end it, right-click the icon and choose **Close window**, or **Quit** at the icon near the clock.
 - With nothing playing, **Open YouTube** and **Go on with …** open the browser that was connected last.
 - Drag the window by the picture or any empty place, and any edge or corner to resize it. A click on the picture does nothing.
