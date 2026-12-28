@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import readline from 'node:readline';
 
-/** Events: 'picture' ('sure', 'maybe' or null). */
+/** Events: 'picture' ('sure', 'maybe' or null), 'line' (what it said, for the log). */
 export class Helper extends EventEmitter {
   picture = null;
   #p = null;
@@ -26,7 +26,7 @@ export class Helper extends EventEmitter {
         if (!this.#ended && Date.now() - born > 5000) go(); // not again and again if it can't run at all
       };
       p.on('error', (e) => { console.error('helper:', e.message); over(); });
-      p.on('exit', over);
+      p.on('exit', (code) => { this.emit('line', `ended ${code}`); over(); });
       this.#say(this.#top);
       if (this.#gap) this.#say(this.#gap);
     };
@@ -51,7 +51,7 @@ export class Helper extends EventEmitter {
   #say(line) { this.#p?.stdin.write(`${line}\n`); }
   #hear(line) {
     const [word, ...rest] = line.split(' ');
-    if (process.env.POPOUT_LOG) console.log('helper:', line);
+    this.emit('line', line);
     if (word === 'found') this.#see('sure');
     if (word === 'maybe') this.#see('maybe');
     if (word === 'gone') this.#see(null);

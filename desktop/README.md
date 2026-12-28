@@ -6,10 +6,11 @@ A small always-on-top window that controls the YouTube video playing in your own
 - A YouTube search with suggestions as you type; the video you pick replaces the current one in the same tab
 - The browser's picture-in-picture sits inside the window; move and resize them as one
 - Four suggested videos when one ends: always, only with or only without picture-in-picture, or never
+- A sound mixer: sub, bass, mids, voices, treble, balance, reverb, lo-fi
 - Two background sounds at once, with or without a video
 - Shortcuts that work in any program, a tray icon, burn-in protection for OLED screens
 
-What the Linux version has and this one doesn't: the sound mixer (bass, voices, reverb...).
+What the Linux version has and this one doesn't: the video's cover beside the controls when the picture is closed, and the mixer for other sites in the browser (here it changes YouTube only).
 
 ## Install
 
@@ -33,11 +34,15 @@ The browser may remind you about "developer mode extensions" when it starts; kee
 - Keys in the window: Space or K, J, L, arrows, M, C, Shift+P, Shift+N, Shift+, and Shift+. as on YouTube; / searches.
 - From other programs: `"YouTube Pop-out.exe" skip 10`, `skip -10`, `do playpause` (or `next`, `previous`, `faster`, `slower`, `captions`, `pip`, `tab`, `mute`, `show`).
 
+**If something goes wrong:** `%APPDATA%\YouTube Pop-out\log.txt` says what the app noticed; **Show the log file** in the settings leads there. It holds no titles, searches or user name.
+
 **Remove:** uninstall it in Windows' settings and remove the extension in the browser. Settings stay in `%APPDATA%\YouTube Pop-out`; the portable version leaves that folder and its entries for the browsers (`NativeMessagingHosts\io.github.mug_costanza.youtube_popout` under `HKEY_CURRENT_USER\Software\…`).
 
 ## How it works
 
 The browser starts `popout-helper.exe` for the extension (native messaging), and that opens the app's named pipe. The app lets it in only with a secret from a file that only your user can read, and only for this extension. No network port is opened. The app registers the helper under `HKEY_CURRENT_USER` at every start, without administrator rights. A second copy of the helper keeps the browser's picture-in-picture window behind the gap in the app's window; it doesn't read what any window shows.
+
+The mixer runs inside the YouTube page: `scripts/extension.mjs` adds `src/audio/mixer.js` to this version's copy of the extension. A page is only touched once something is mixed, and gets its plain sound back when the app closes.
 
 Search and suggestions read YouTube's public pages without your account. While you type a search, the typed words go to YouTube.
 
@@ -50,4 +55,4 @@ Needs Node 22 or newer, and for the helper clang and binutils.
     npm run test:e2e     # Linux: the app with a real browser on a hidden screen; needs Xephyr, metacity, wmctrl, python3
     npm run build        # the setup file and the portable program, into dist/
 
-`native/helper.c` is the helper, `src/main` the app, `src/ui` its window, `../extension` the browser extension with a description of its messages.
+`native/helper.c` is the helper, `src/main` the app, `src/ui` its window, `../extension` the browser extension (shared with the Linux version) with a description of its messages.

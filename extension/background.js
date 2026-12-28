@@ -3,6 +3,7 @@ const HOST = "io.github.mug_costanza.youtube_popout", ID = /^[\w-]{11}$/, WATCH 
 const pages = new Map();                                                    // tab: {port, state, since}
 const jobs = new Map(); let job = 0;
 const waiting = new Set();                                                  // called at every change of a page
+const MIX = {sub: 12, bass: 12, mids: 12, voices: 12, treble: 12, balance: 10, reverb: 10, lofi: 10}; let mix = null;
 let host = null, retry = 0, next = 0, told = "";
 
 const text = t => typeof t === "string" ? t.slice(0, 300) : "";
@@ -58,6 +59,7 @@ chrome.runtime.onConnect.addListener(port => {
   const tab = port.sender?.tab?.id;
   if (port.name !== "page" || tab === undefined || port.sender.frameId !== 0 || !port.sender.url?.startsWith("https://www.youtube.com/")) { port.disconnect(); return; }
   const p = {port, state: null, since: pages.get(tab)?.since ?? 0}; pages.set(tab, p); connect();
+  if (mix) port.postMessage({what: "mix", value: mix});
   port.onMessage.addListener(m => {
     if (pages.get(tab) !== p) return;
     if (m?.type === "state") {
@@ -118,6 +120,11 @@ function plan(m) {
   if (m.type === "volume") {
     if (m.value === undefined && m.muted === undefined || m.value !== undefined && !number(m.value, 0, 1) || !["undefined", "boolean"].includes(typeof m.muted)) return "invalid";
     return c ? async () => (m.value === undefined ? null : await order(c.tab, "volume", m.value)) ?? (m.muted === undefined ? null : await order(c.tab, "mute", m.muted)) : "no video";
+  }
+  if (m.type === "mix") {
+    const given = Object.entries(MIX).map(([k, most]) => [k, m[k] ?? 0, k === "reverb" || k === "lofi" ? 0 : -most, most]);
+    if (!given.every(([, v, low, high]) => number(v, low, high))) return "invalid";
+    return () => { mix = Object.fromEntries(given); for (const p of pages.values()) p.port.postMessage({what: "mix", value: mix}); return null; };
   }
   return "unknown";
 }

@@ -63,7 +63,8 @@ export function ramp(ctx, param, to, seconds = GLIDE, power = false, delay = 0) 
   if (old.at(-1)[1] === to) return
   const at = ctx.currentTime + 0.005
   const from = valueAt(old, at)
-  param.cancelAndHoldAtTime(at)
+  if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(at)
+  else param.cancelScheduledValues(at) // Firefox
   param.setValueAtTime(from, at)
   const points = [[at, from]]
   const begin = at + delay

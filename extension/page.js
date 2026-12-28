@@ -80,6 +80,7 @@
     play: ({n}) => start(n), pause: () => find()?.pause(), seek: ({value}) => go(() => value), skip: ({value}) => go(v => v.currentTime + value),
     captions: ({value}) => { const s = look(); if (s?.captions == null) return "failed"; if (value !== s.captions) captions().click(); },
     pip: ({n, value}) => pip(n, value),
+    mix: ({value}) => { dispatchEvent(new CustomEvent("popout-mix", {detail: JSON.stringify(value)})); },     // for a mixer in the page; only the Windows version adds one
     open: async ({value}) => {                                             // YouTube goes there by itself, and an open picture-in-picture stays; if that doesn't work, the page is loaded
       ask("open", value);
       for (let k = 0; k < 40; k++) { await pause(100); if (new URLSearchParams(location.search).get("v") === value && ask("about").id === value) return; }
