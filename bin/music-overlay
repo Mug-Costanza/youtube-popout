@@ -3,14 +3,15 @@
 "music-overlay skip 10" or "skip -10" jumps that many seconds without showing anything;
 "music-overlay do PlayPause" (or Next, Previous, Faster, Slower, Captions) presses that button;
 "music-overlay tab" shows the browser tab that is playing; "music-overlay pip" opens or closes its picture-in-picture.
-Controls whatever is playing (YouTube in Firefox, for example) through MPRIS. Drag to move.
+Controls whatever is playing (YouTube in Firefox, Chrome or Brave, for example) through MPRIS. Drag to move.
+In Chrome, Brave and other Chromium browsers a small extension (the folder "extension") tells which video plays, and opens picture-in-picture, changes the video in its own tab, speed and captions; see "class Link".
 The sliders button opens sub, bass, mids, voices, treble, balance, reverb and lo-fi for everything that browser plays: its sound then goes through video-mixer.service,
 a PipeWire filter ("Video mixer"), and back to the normal route when all are at zero. "music-overlay mix" sends the saved values to that filter.
 Background sounds (rain, waves, a coffee shop...) are in ~/.local/share/music-overlay/sounds/ambience.py; they play while something else does, or always with "Play without music" on.
 The keyboard button lists these shortcuts and changes them, in Cinnamon's own settings. Speed goes to the picture-in-picture as keys; captions are YouTube's own, so its tab is shown for a moment if you are on another one.
 The volume slider changes only that song's own sound stream (with pactl), never the whole computer.
 Picture-in-picture sits inside the overlay: the overlay leaves a see-through gap and keeps Firefox's own video window exactly behind it.
-The mouse never reaches that window, so Firefox's own buttons stay away: a click on the picture plays or pauses, a drag moves everything.
+The mouse never reaches that window, so Firefox's own buttons stay away: a click on the picture does nothing, a drag moves everything.
 While you drag or resize, the overlay paints the live picture into that gap itself, so there is only one window to move; Firefox's window waits unseen and takes its place again at the end.
 While resizing, the overlay's window has the largest size the drag can reach, mostly see-through, and only the drawing in it changes: a new window size at every step is slow.
 When a YouTube video ends, four videos YouTube suggests after it appear in its place, or below the controls if the video was not open in here (asked for without your account).
@@ -21,9 +22,9 @@ To protect an OLED screen it dims when left alone, moves a few pixels every minu
 import ctypes, http.client, json, math, os, re, socket, ssl, struct, subprocess, sys, threading, time, urllib.parse, urllib.request
 import gi
 gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0")
-gi.require_version("GdkX11", "3.0")
+gi.require_version("GdkX11", "3.0"); gi.require_version("PangoCairo", "1.0")
 import cairo
-from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango
+from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango, PangoCairo
 
 DIM_AFTER, DIM_TO, SHIFT_EVERY, HIDE_AFTER = (float(v) for v in os.environ.get("OVERLAY_TIMES", "8 0.35 60 300").split())   # seconds, opacity, seconds, seconds
 SHIFTS = [(0, 0), (6, 3), (12, 8), (5, 13), (-3, 9), (-9, 14), (-13, 5), (-6, -2), (-11, -9), (-2, -13), (7, -8), (13, -3)]
@@ -61,6 +62,7 @@ ICONS = {                                                                # drawn
     "mix": '<g stroke="#fff" stroke-width="1.9" stroke-linecap="round"><path d="M6 4v16M12 4v16M18 4v16"/></g><g fill="#fff"><circle cx="6" cy="14.500" r="2.700"/><circle cx="12" cy="8.500" r="2.700"/><circle cx="18" cy="13" r="2.700"/></g>',
     "cc": '<rect x="2.800" y="5" width="18.400" height="14" rx="2" fill="none" stroke="#fff" stroke-width="1.900"/><g fill="none" stroke="#fff" stroke-width="1.800" stroke-linecap="round"><path d="M10.300 10.600a2.100 2.100 0 1 0 0 2.800M17.300 10.600a2.100 2.100 0 1 0 0 2.800"/></g>',
     "keys": '<rect x="2.500" y="6" width="19" height="12.500" rx="2" fill="none" stroke="#fff" stroke-width="1.900"/><path d="M6.500 10h.01M10.200 10h.01M13.800 10h.01M17.500 10h.01M8.500 14.500h7" stroke="#fff" stroke-width="2" stroke-linecap="round"/>',
+    "after": '<g fill="none" stroke="#fff" stroke-width="1.900" stroke-linejoin="round"><rect x="3.500" y="4.500" width="7" height="6" rx="1.300"/><rect x="13.500" y="4.500" width="7" height="6" rx="1.300"/><rect x="3.500" y="13.500" width="7" height="6" rx="1.300"/><rect x="13.500" y="13.500" width="7" height="6" rx="1.300"/></g>',
     "close": '<path d="M7 7l10 10M17 7 7 17" stroke="#aaa" stroke-width="1.8" stroke-linecap="round"/>'}
 def icon(name, size):
     l = GdkPixbuf.PixbufLoader.new_with_type("svg"); l.set_size(size, size)
@@ -84,6 +86,9 @@ def find_stream(streams, player, title, playing):
         p = s.get("properties", {}); tab = re.sub(r"^\(\d+\+?\) ", "", p.get("media.name", ""))
         app = p.get("application.name", "").lower()
         return app and app in player.lower().split(".") and same(title) in (same(tab), same(re.sub(r" [-\u2013\u2014|] [^-\u2013\u2014|]+$", "", tab)))
+    pid = kind(player)
+    if isinstance(pid, int):                                               # Chromium doesn't name its streams: take the one that plays, unless there are more
+        own = [s for s in streams if of_browser(s, pid)]; now = [s for s in own if not s["corked"]] or own; return now[0] if len(now) == 1 else None
     return max(filter(fits, streams), key=lambda s: (s["corked"] != playing, s["index"]), default=None) if title else None
 
 def jump(bus, name, seconds):
@@ -116,7 +121,9 @@ def press(bus, method, name=None):
             if p.get("PlaybackStatus") != "Stopped": found.append(((p.get("PlaybackStatus") == "Playing", "list=" in str(p.get("Metadata", {}).get("xesam:url", ""))), n, p.get("Position", 0), bool(p.get("CanSeek") and p.get("Metadata", {}).get("mpris:length")), p.get("CanGoPrevious", False)))
         if not found: return
         _, n, at, seek, back = max(found)
-        if method == "Previous" and seek and (at > RESTART or not back): jump(bus, n, -10**7)   # like Apple Music: first back to the start of the song
+        page = isinstance(kind(n), int) and method == "Next" and Link.to(kind(n))
+        if page and page.state and page.state["canNext"]: page.ask(type="do", action="next")
+        elif method == "Previous" and seek and (at > RESTART or not back): jump(bus, n, -10**7)   # like Apple Music: first back to the start of the song
         else: ask(n, PATH, PLAYER, method)
     except GLib.Error: pass
 
@@ -126,6 +133,14 @@ def active(): return int((re.findall(r"0x[0-9a-f]+", run("xprop", "-root", "_NET
 def windows(browser):
     """The browser's normal windows and its picture-in-picture windows."""
     normal, small = [], []
+    if isinstance(browser, int):                                           # a Chromium one, known by its process; its picture is the window without a role that stays on top
+        for l in run("wmctrl", "-lp").splitlines():
+            w, _, pid = l.split(None, 3)[:3]
+            if pid != str(browser): continue
+            known = run("xprop", "-id", w, "WM_WINDOW_ROLE", "_NET_WM_STATE")
+            if "WM_WINDOW_ROLE(STRING)" in known: normal.append(int(w, 16))
+            elif "_NET_WM_STATE_ABOVE" in known: small.append(int(w, 16))
+        return normal, small
     for l in run("wmctrl", "-lx").splitlines():
         w, _, kind, _, title = (l.split(None, 4) + [""])[:5]
         if browser in kind.lower(): (small if title == "Picture-in-Picture" else normal).append(int(w, 16))
@@ -142,11 +157,18 @@ def press_keys(*names):
     for k in keys: T.XTestFakeKeyEvent(d, k, 1, 0)
     for k in reversed(keys): T.XTestFakeKeyEvent(d, k, 0, 0)
     X.XSync(d, 0); X.XCloseDisplay(d)
+CHROMIUM = ("brave", "chrome", "chromium", "chromium-browser", "msedge", "vivaldi-bin", "opera")      # their programs; other ones that play like Chromium are no browsers
+def kind(name):
+    """Which browser this player is, for windows(): "firefox", the process of a Chromium browser, or None for anything else."""
+    if (name or "").startswith("org.mpris.MediaPlayer2.firefox"): return "firefox"
+    m = re.fullmatch(r"org\.mpris\.MediaPlayer2\.[\w-]+\.instance(\d+)", name or "")
+    try: return int(m[1]) if m and os.path.basename(os.readlink(f"/proc/{m[1]}/exe").removesuffix(" (deleted)")) in CHROMIUM else None
+    except OSError: return None
 def browser_of(bus):
     """The browser that is playing, or else a paused one."""
     found = []
     for n in bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames", None, None, 0, 600, None).unpack()[0]:
-        if not n.startswith("org.mpris.MediaPlayer2.firefox"): continue
+        if not kind(n): continue
         try: found.append((bus.call_sync(n, PATH, "org.freedesktop.DBus.Properties", "Get", GLib.Variant("(ss)", (PLAYER, "PlaybackStatus")), None, 0, 600, None).unpack()[0] == "Playing", n))
         except GLib.Error: pass
     return max(found)[1] if found else None
@@ -154,7 +176,7 @@ def show_tab(bus, name):
     """Bring the tab that is playing to the front. True once the browser has the keyboard."""
     try: bus.call_sync(name, PATH, "org.mpris.MediaPlayer2", "Raise", None, None, 0, 1500, None)
     except GLib.Error: return False
-    b = name.split(".")[3]
+    b = kind(name)
     if wait(lambda: active() in windows(b)[0], .25): return True              # it changes its tab, but mostly isn't let to the front by itself
     normal = windows(b)[0]
     if normal: run("wmctrl", "-ia", hex(normal[0]))
@@ -190,10 +212,12 @@ class Behind:
             todo.append((w, "_NET_WM_STATE", 0, "_NET_WM_STATE_BELOW", 0, 2)); above and w not in self.hidden and todo.extend((o, "_NET_RESTACK_WINDOW", 2, 0, 0) for o in above if o not in [t[0] for t in todo if t[1] == "_NET_RESTACK_WINDOW"])
         tell(*todo)
 def go_to_tab(bus, name):
-    for w in windows(name.split(".")[3])[1]: run("wmctrl", "-ic", hex(w))   # the picture goes back into its tab
+    if isinstance(kind(name), int): return go_to_page(kind(name), title_of(bus, name))
+    for w in windows(kind(name))[1]: run("wmctrl", "-ic", hex(w))   # the picture goes back into its tab
     return show_tab(bus, name)
 def toggle_pip(bus, name, stay=None):
-    b = name.split(".")[3]; small = windows(b)[1]
+    b = kind(name); small = windows(b)[1]
+    if isinstance(b, int): return page_pip(b, not small)
     if stay is None:
         with Behind(b) as stay: return toggle_pip(bus, name, stay)
     if small:
@@ -242,7 +266,7 @@ def pop_out(bus, stay, late):
     for _ in range(2):
         n = browser_of(bus); time.sleep(.2)
         if late() or not n: return None
-        if windows(n.split(".")[3])[1] or toggle_pip(bus, n, stay): return n
+        if windows(kind(n))[1] or toggle_pip(bus, n, stay): return n
 def plain(title):
     """A tab's title without YouTube's "(3) " counter; empty for a blank tab."""
     t = re.sub(r"^\(\d+\+?\) ", "", " ".join(str(title).split())); return "" if t in ("Mozilla Firefox", "New Tab") else t
@@ -300,14 +324,15 @@ def tab_keys(bus, name, vid, keys):
         ok = wait(lambda: shown_titles().get(w) == row[k]["title"], 1); time.sleep(.15); ok and press(w); time.sleep(.1)
         for key in back: key_to(w, *key); time.sleep(.03)
         if ok: return True
-    b = name.split(".")[3]                                                 # the list of tabs is a few seconds old: ask Firefox for the tab instead
+    b = kind(name)                                                         # the list of tabs is a few seconds old: ask Firefox for the tab instead
     with Behind(b):
         if not show_tab(bus, name): return False
         time.sleep(.25); return press(active()) if active() in windows(b)[0] else False
+AFTER = (("both", "Always"), ("pip", "Only when I use picture-in-picture"), ("plain", "Only when I don't use picture-in-picture"), ("off", "Never"))      # when four more videos are suggested
 RATES = [.25, .5, .75, 1, 1.25, 1.5, 1.75, 2]                              # the steps of Firefox and YouTube
 def change_rate(bus, name, vid, old, new):
     """Shift+. and Shift+, are one step faster and slower, both in the picture-in-picture window and on YouTube's page."""
-    n = RATES.index(new) - min(range(len(RATES)), key=lambda i: abs(RATES[i] - old)); keys = [(SHIFT, 0x2e if n > 0 else 0x2c)] * abs(n); small = windows(name.split(".")[3])[1]
+    n = RATES.index(new) - min(range(len(RATES)), key=lambda i: abs(RATES[i] - old)); keys = [(SHIFT, 0x2e if n > 0 else 0x2c)] * abs(n); small = windows(kind(name))[1]
     if not n: return True
     if not small: return tab_keys(bus, name, vid, keys)
     with Attentive(small[0]):
@@ -327,6 +352,120 @@ def close_tab(row, k, w):
         for keys in [step(1)] * 3 + [step(-1)] * 8:                        # the tabs have moved meanwhile: look nearby
             if go(keys, first): break
     return closed
+
+# --- Chrome, Brave and other Chromium browsers. They tell nobody which page plays, and let only a key press start picture-in-picture. So an extension in the browser
+# (the folder "extension") says what plays and does the rest; the browser starts popout-bridge, which connects the two. Without the extension: play, pause, seek, and a picture-in-picture you opened yourself
+class Link:
+    """The connection to the extension in one browser. "state" is what it said last about its YouTube video, or None."""
+    FOLDER = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "youtube-popout"); open = {}; trying = threading.Lock(); news = None                      # news() is called in the background when a page says something
+    @classmethod
+    def to(cls, pid):
+        """The connection to the browser with this process, or None if it has no extension."""
+        with cls.trying:
+            known = cls.open.get(pid)
+            if known and known.line: return known
+            cls.open.pop(pid, None)
+            try: s = socket.socket(socket.AF_UNIX); s.settimeout(1); s.connect(os.path.join(cls.FOLDER, f"{pid}.sock"))
+            except OSError: s.close(); return None
+            cls.open[pid] = known = cls(pid, s)
+        known.ready.wait(.5); return known
+    def __init__(self, pid, line):
+        self.pid = pid; self.line = line; self.state = None; self.ready = threading.Event(); self.count = 0; self.waiting = {}; self.lock = threading.Lock(); self.one = threading.Lock(); self.pressed = 0; line.settimeout(None); threading.Thread(target=self.listen, daemon=True).start()
+    def listen(self):
+        rest = b""
+        while True:
+            try: got = self.line.recv(1 << 16)
+            except OSError: got = b""
+            if not got or len(rest) > 1 << 16: break
+            *lines, rest = (rest + got).split(b"\n")
+            for l in lines:
+                try: m = json.loads(l)
+                except ValueError: continue
+                if isinstance(m, dict): self.heard(m)
+        line, self.line, self.state = self.line, None, None; line.close(); self.ready.set(); [e.set() for e, _ in list(self.waiting.values())]
+    def heard(self, m):
+        what = m.get("type")
+        if what == "state": self.state = self.checked(m); self.ready.set()
+        elif what == "none": self.state = None; self.ready.set()
+        elif what == "key" and isinstance(m.get("title"), str) and m["title"]: threading.Thread(target=self.key, args=(m["title"],), daemon=True).start()
+        elif what == "done" and m.get("n") in self.waiting: e, answer = self.waiting[m["n"]]; answer.append(m.get("ok") is True or str(m.get("error"))); e.set()
+        if what in ("state", "none") and Link.news: Link.news()
+    @staticmethod
+    def checked(m):
+        """The state with only what is expected, or None."""
+        num = lambda k, low, high, other: float(m[k]) if type(m.get(k)) in (int, float) and low <= m[k] <= high else other; text = lambda k: m[k][:300] if isinstance(m.get(k), str) else ""
+        if not (isinstance(m.get("id"), str) and re.fullmatch(r"[A-Za-z0-9_-]{11}", m["id"]) and type(m.get("tab")) is int): return None
+        return {"tab": m["tab"], "id": m["id"], "title": text("title"), "caption": text("caption"), "captions": m["captions"] if isinstance(m.get("captions"), bool) else None, "rate": num("rate", .1, 16, 1.), "volume": num("volume", 0, 1, 1.), "time": num("time", 0, 1e7, 0.), "duration": num("duration", 0, 1e7, 0.), **{k: m.get(k) is True for k in ("playing", "ended", "live", "list", "muted", "pip", "ad", "canNext", "canPrevious")}}
+    def ask(self, most=3, **m):
+        """Send a request and wait for its end. True once it worked, else what went wrong."""
+        with self.lock: self.count += 1; n = self.count; e, answer = self.waiting[n] = threading.Event(), []
+        try: self.line.sendall(json.dumps({**m, "n": n}).encode() + b"\n"); e.wait(most)
+        except (OSError, AttributeError): pass
+        self.waiting.pop(n, None)
+        with self.one: return answer[0] if answer else "failed"            # a window that was minimized is so again
+    def key(self, title):
+        """The page asks for one real key press. The window that shows it gets one; the keyboard stays where you are. If the keyboard was in the address bar there, Ctrl+F6 puts it into the page first."""
+        if not self.one.acquire(blocking=False): return                    # still busy with the last one
+        try:
+            now = time.monotonic(); again = now - self.pressed < 1.5; self.pressed = now
+            for w in windows(self.pid)[0]:
+                if flat(title)[:60] not in flat(name_of(w)): continue
+                def press():
+                    with Attentive(w):
+                        if again: key_to(w, CTRL, 0xffc3); time.sleep(.05)
+                        key_to(w, 0, 0x71)
+                if "_NET_WM_STATE_HIDDEN" not in run("xprop", "-id", hex(w), "_NET_WM_STATE"): press(); continue
+                with Behind(self.pid) as stay: run("wmctrl", "-ia", hex(w)); wait(lambda: active() == w, 1); stay.back(); press(); time.sleep(.5)      # a minimized window hears no keys
+        finally: self.one.release()
+def flat(t): return " ".join(t.split())
+def name_of(w): return run("xprop", "-id", hex(w), "-f", "_NET_WM_NAME", "8u", " $0", "_NET_WM_NAME").replace('\\"', '"')
+def title_of(bus, name): return bus.call_sync(name, PATH, "org.freedesktop.DBus.Properties", "Get", GLib.Variant("(ss)", (PLAYER, "Metadata")), None, 0, 600, None).unpack()[0].get("xesam:title", "")
+def go_to_page(pid, title):
+    page = Link.to(pid)
+    if page and page.state: title = page.state["title"]; page.state["pip"] and page.ask(type="do", action="pip", on=False); page.ask(type="do", action="tab")
+    shows = lambda: next((w for w in windows(pid)[0] if title and flat(title)[:60] in flat(name_of(w))), None)
+    w = (wait(shows, 1.5) if page else True) and shows() or next(iter(windows(pid)[0]), None)
+    if w: run("wmctrl", "-ia", hex(w))
+    return bool(w) and wait(lambda: active() == w, 1)
+def page_pip(pid, on):
+    page = Link.to(pid)
+    if page and page.state: return page.ask(12, type="do", action="pip", on=on) is True and wait(lambda: bool(windows(pid)[1]) == on, 2)
+    if on: return False
+    for w in windows(pid)[1]: run("wmctrl", "-ic", hex(w))
+    return True
+def with_page(name, meta):
+    """The song's details, with the address of its page, if the extension knows it. A song from another site isn't taken for the video."""
+    pid = kind(name)
+    if not isinstance(pid, int): return meta
+    page = Link.to(pid); s = page and page.state
+    return {**meta, "xesam:url": f"https://www.youtube.com/watch?v={s['id']}" + "&list=" * s["list"]} if s and flat(s["title"]) == flat(str(meta.get("xesam:title", ""))[:300]) else meta
+def of_browser(stream, pid):
+    """True if this sound stream belongs to the browser with this process."""
+    at = stream["properties"].get("application.process.id", "")
+    for _ in range(4):
+        if at == str(pid): return True
+        try: at = re.search(r"^PPid:\s*(\d+)", open(f"/proc/{int(at)}/status").read(), re.M)[1]
+        except (OSError, ValueError, TypeError): return False
+    return False
+def default_browser():
+    """What opens web pages: "firefox", the process of another browser that is running and has the extension, or else its details."""
+    a = Gio.AppInfo.get_default_for_uri_scheme("https"); name = (a and (a.get_id() or a.get_executable()) or "firefox").lower()
+    if "firefox" in name: return "firefox"
+    for f in os.listdir(Link.FOLDER) if os.path.isdir(Link.FOLDER) else []:
+        if f.endswith(".sock") and (pid := kind(f"org.mpris.MediaPlayer2.x.instance{f[:-5]}")) and os.path.basename(os.readlink(f"/proc/{pid}/exe")).split("-")[0].removeprefix("ms") in name and Link.to(pid): return pid
+    return a
+def showing_window(title, pid=None):
+    """(window, process) of the Chromium window that shows a page with this title."""
+    for l in run("wmctrl", "-lp").splitlines():
+        w, _, p, _, name = (l.split(None, 4) + [""])[:5]
+        if flat(title)[:30] in flat(name) and p != "0" and pid in (None, int(p)) and kind(f"org.mpris.MediaPlayer2.x.instance{p}"): return int(w, 16), int(p)
+def open_page(browser, url):
+    """Show a page in this browser, in the window it has already."""
+    if browser == "firefox": subprocess.Popen(["firefox", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    elif isinstance(browser, int):
+        own = [a for a in open(f"/proc/{browser}/cmdline").read().split("\0") if a.startswith("--user-data-dir=")]      # not its usual profile
+        subprocess.Popen([os.readlink(f"/proc/{browser}/exe").removesuffix(" (deleted)"), *own, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    else: browser.launch_uris([url], None)
 
 # --- sound mixing: a PipeWire filter that the browser's sound is sent through (video-mixer.service)
 MIXER, UNIT = "video_mixer", "video-mixer.service"
@@ -355,7 +494,7 @@ def route(app, through):
     if not mixer: return
     at = {l.split("\t")[0]: l.split("\t")[1] for l in run("pactl", "list", "short", "sink-inputs").splitlines()}
     for s in read_streams(subprocess.run(["pactl", "list", "sink-inputs"], capture_output=True, text=True, timeout=3, env=dict(os.environ, LC_ALL="C.UTF-8")).stdout):
-        if s["properties"].get("application.name", "").lower() != app: continue
+        if not of_browser(s, app) if isinstance(app, int) else s["properties"].get("application.name", "").lower() != app: continue
         i = str(s["index"])
         if (at.get(i) == mixer) != through: run("pactl", "move-sink-input", i, MIXER if through else "@DEFAULT_SINK@")
 
@@ -555,9 +694,9 @@ class Shortcuts:
 def lit(button, on): c = button.get_style_context(); c.add_class("on") if on else c.remove_class("on")      # the look of a button that is switched on
 class Overlay(Gtk.Application):
     def __init__(self):
-        super().__init__(application_id="local.lights.MusicOverlay")
+        super().__init__(application_id="io.github.mug_costanza.YouTubePopout")
         self.win = None; self.name = None; self.meta = {}; self.art = None; self.dragging = False; self.pressed = None; self.setting = False; self.hold = 0
-        self.playing = False; self.stream = None; self.level = 1; self.muted = False; self.loud = .5; self.polling = False; self.sending = False; self.queue = {}; self.changes = 0; self.pic = None; self.spot = None; self.asked = 0; self.sizing = None; self.origin = None; self.ideas = {}; self.offered = None; self.last = (None, 1e9); self.mix = saved_mix(); self.mixing = self.again = False; self.ghost = self.watch_pic = None; self.ending = 0; self.picked = self.picking = None; self.inside = False; self.replaced = {}; self.one = threading.Lock(); self.mixed = None; self.sizes = {"video": VIDEO, "narrow": NARROW}
+        self.playing = False; self.stream = None; self.level = 1; self.muted = False; self.loud = .5; self.polling = False; self.sending = False; self.queue = {}; self.changes = 0; self.pic = None; self.spot = None; self.asked = 0; self.sizing = None; self.origin = self.pushed = None; self.ideas = {}; self.offered = None; self.after = "both"; self.page = None; self.words_now = ""; self.noted = 0; self.last = (None, 1e9); self.mix = saved_mix(); self.mixing = self.again = False; self.ghost = self.watch_pic = None; self.ending = 0; self.picked = self.picking = None; self.inside = False; self.replaced = {}; self.one = threading.Lock(); self.mixed = None; self.sizes = {"video": VIDEO, "narrow": NARROW}
         self.rate = 1; self.ticks = []; self.todo = []; self.home = (0, 0); self.step = 0; self.touched = self.shifted = self.active = GLib.get_monotonic_time() / 1e6
 
     def do_startup(self):
@@ -570,7 +709,7 @@ class Overlay(Gtk.Application):
         else: self.refresh(); self.touched = self.shifted = self.active = GLib.get_monotonic_time() / 1e6; self.win.set_opacity(1); self.win.show(); self.place(); GLib.timeout_add(500, self.tick)
 
     def build(self):
-        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION); self.hold_app = self.hold_open()
+        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION); self.hold_app = self.hold_open(); Link.news = lambda: GLib.idle_add(self.heard_page)
         css = Gtk.CssProvider(); css.load_from_data(CSS)
         w = self.win = Gtk.Window(type=Gtk.WindowType.POPUP, title="music-overlay"); self.add_window(w)
         w.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION); w.set_keep_above(True); w.set_accept_focus(False); w.set_app_paintable(True); w.set_default_size(380, -1); w.stick()
@@ -582,9 +721,12 @@ class Overlay(Gtk.Application):
         gap = Gtk.Overlay(margin_top=8, margin_start=8, margin_end=8, halign=Gtk.Align.CENTER, no_show_all=True); frame.pack_start(gap, False, False, 0)
         self.video = Gtk.DrawingArea(no_show_all=True); gap.add(self.video); self.video.bind_property("visible", gap, "visible", 0)
         self.cover_box = Gtk.Box(name="cover", no_show_all=True); gap.add_overlay(self.cover_box)      # suggestions, on top of the finished video
+        self.wide = 0; w.connect("size-allocate", self.grown)
         w.connect_after("draw", self.cut); self.video.connect("size-allocate", lambda *_: GLib.idle_add(self.fit))
         try: self.sizes.update({k: int(v) for k, v in json.load(open(STATE)).items() if k in self.sizes})
         except (OSError, ValueError, TypeError): pass
+        try: a = json.load(open(STATE)).get("after"); self.after = a if a in dict(AFTER) else "both"
+        except (OSError, ValueError, AttributeError, TypeError): pass
         box = self.box = Gtk.Box(spacing=12, name="box"); box.set_size_request(self.sizes["narrow"], -1); frame.pack_start(box, False, False, 0)
         self.img = Gtk.Image(); box.pack_start(self.img, False, False, 0)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1); box.pack_start(col, True, True, 0)
@@ -594,7 +736,7 @@ class Overlay(Gtk.Application):
             b = Gtk.Button(image=Gtk.Image.new_from_pixbuf(icon(name, 18)), always_show_image=True, valign=Gtk.Align.CENTER); b.set_can_focus(False); b.set_tooltip_text(tip); b.connect("clicked", lambda *_: self.browser(what) if what in (go_to_tab, toggle_pip) else what()); head.pack_end(b, False, False, 0); return b
         self.tab = small("tab", "Go to the browser tab", go_to_tab); self.pip = small("pip", "Picture-in-picture", toggle_pip)
         self.eq = small("mix", "Sound mixing", self.show_mixer); self.finder = small("find", "Search YouTube", self.show_find)
-        self.short = Shortcuts(); self.keyer = small("keys", "Keyboard shortcuts", self.show_keys); self.keyer.set_no_show_all(not self.short.works); self.keyer.set_visible(self.short.works)
+        self.nexts = small("after", "Suggested videos when one ends", self.show_after); self.short = Shortcuts(); self.keyer = small("keys", "Keyboard shortcuts", self.show_keys); self.keyer.set_no_show_all(not self.short.works); self.keyer.set_visible(self.short.works)
         top = Gtk.Box(spacing=2); col.add(top); top.pack_start(self.artist, True, True, 0)
         self.speakers = {k: icon(k, 18) for k in ("mute", "low", "high")}
         self.speaker = Gtk.Button(image=Gtk.Image.new_from_pixbuf(self.speakers["high"]), always_show_image=True, valign=Gtk.Align.CENTER); self.speaker.set_can_focus(False); self.speaker.connect("clicked", self.toggle_mute)
@@ -609,13 +751,14 @@ class Overlay(Gtk.Application):
         def btn(name, cb, size=24):
             b = Gtk.Button(image=Gtk.Image.new_from_pixbuf(icon(name, size)), always_show_image=True, valign=Gtk.Align.CENTER); b.set_can_focus(False); b.connect("clicked", cb); row.pack_end(b, False, False, 0); return b
         btn("close", lambda *_: self.close(), 20)
-        self.next = btn("next", lambda *_: self.call("Next"))
+        self.next = btn("next", lambda *_: self.go_on())
         self.fwd = btn("fwd", lambda *_: self.jump(10)); self.fwd.set_tooltip_text("Forward 10 seconds")
         self.play = btn("pause", lambda *_: self.call("PlayPause"), 28); self.faces = {k: icon(k, 28) for k in ("play", "pause")}
         self.back = btn("back", lambda *_: self.jump(-10)); self.back.set_tooltip_text("Back 10 seconds")
         self.prev = btn("prev", lambda *_: press(self.bus, "Previous", self.name))
-        self.build_speeds(frame); self.build_find(frame); self.build_mixer(frame); self.build_keys(frame)
-        for b, part in ((self.finder, self.find), (self.eq, self.panel), (self.pip, self.video), (self.keyer, self.keys_box)): part.connect("notify::visible", lambda p, _, b=b: lit(b, p.get_visible()))    # lit while its part is open, however it closes
+        self.tip = Gtk.Label(name="small", xalign=0, wrap=True, max_width_chars=40, margin_start=14, margin_end=14, margin_bottom=12, no_show_all=True); frame.pack_start(self.tip, False, False, 0)
+        self.build_speeds(frame); self.build_find(frame); self.build_mixer(frame); self.build_after(frame); self.build_keys(frame)
+        for b, part in ((self.finder, self.find), (self.eq, self.panel), (self.pip, self.video), (self.nexts, self.after_box), (self.keyer, self.keys_box)): part.connect("notify::visible", lambda p, _, b=b: lit(b, p.get_visible()))    # lit while its part is open, however it closes
         self.grid = Gtk.Grid(column_homogeneous=True, column_spacing=4, row_spacing=2, margin_start=8, margin_end=8, margin_bottom=16, no_show_all=True); frame.pack_start(self.grid, False, False, 0)
         frame.show_all()
 
@@ -625,11 +768,30 @@ class Overlay(Gtk.Application):
         self.busy = True
         def work():
             try:
-                what(Gio.bus_get_sync(Gio.BusType.SESSION), n); small = windows(n.split(".")[3])[1]
+                b = kind(n); small = windows(b)[1]; mine = isinstance(b, int) and what is toggle_pip
+                if not (mine and small and not self.pic): what(Gio.bus_get_sync(Gio.BusType.SESSION), n); small = windows(b)[1]      # else: a picture opened in the browser itself is taken in
                 if what is toggle_pip and small: GLib.idle_add(self.dock, small[0])
+                elif mine and not self.pic: GLib.idle_add(self.advise, "The picture didn't open. Try again" if Link.to(b) else "Right-click the video twice, choose Picture in picture, then press this again. With the browser extension one press is enough")
             except (OSError, subprocess.SubprocessError, GLib.Error): pass
             finally: self.busy = False
         threading.Thread(target=work, daemon=True).start()
+
+    # --- Chromium browsers: what the extension says. "page" is its connection while it is about the video shown here
+    def advise(self, text): self.tip.set_text(text); self.open_panel(self.tip, True); self.noted = 20; return False      # for ten seconds
+    def now(self): s = self.page and self.page.state; return s if s and s["id"] == video_id(self.meta.get("xesam:url", "")) else None
+    def heard_page(self):
+        s = self.now(); words = s["caption"] if s and s["captions"] else ""
+        if words != self.words_now: self.words_now = words; self.pic and self.win.queue_draw()
+        return False
+    def go_on(self):
+        s = self.now(); page = self.page
+        if s and s["canNext"]: self.do_later(lambda: page.ask(type="do", action="next"))
+        else: self.call("Next")
+    def write_words(self, c):
+        """Captions, as large as YouTube's, over the lower part of the picture: Chromium's picture-in-picture has none."""
+        a = self.video.get_allocation(); l = self.win.create_pango_layout(self.words_now); f = Pango.FontDescription("Roboto,Ubuntu,sans-serif"); f.set_absolute_size(max(11, a.height / 17) * Pango.SCALE); l.set_font_description(f); l.set_width(int(a.width * .9) * Pango.SCALE); l.set_wrap(Pango.WrapMode.WORD_CHAR); l.set_alignment(Pango.Alignment.CENTER)
+        c.save(); c.rectangle(a.x, a.y, a.width, a.height); c.clip(); y = a.y + a.height * .95 - l.get_pixel_size()[1]; r = l.get_pixel_extents()[1]; x = a.x + a.width * .05
+        c.set_source_rgba(.03, .03, .03, .75); c.rectangle(x + r.x - 5, y - 2, r.width + 10, r.height + 4); c.fill(); c.set_source_rgb(1, 1, 1); c.move_to(x, y); PangoCairo.show_layout(c, l); c.restore()
 
     # --- searching YouTube
     def build_find(self, frame):
@@ -637,7 +799,7 @@ class Overlay(Gtk.Application):
         self.words = Gtk.Entry(placeholder_text="Search YouTube", hexpand=True); row.pack_start(self.words, True, True, 0); self.words.connect("activate", lambda *_: self.do_find(self.hint)); self.words.connect("changed", self.typed)
         self.words.connect("button-press-event", lambda *_: self.take_keys()); self.words.connect("key-press-event", self.find_key); self.words.connect("preedit-changed", lambda _w, t: setattr(self, "composing", bool(t)))
         self.more = Gtk.Button(label="More", name="preset"); self.more.set_can_focus(False); self.more.connect("clicked", lambda *_: self.page_of(self.page + 1)); row.pack_start(self.more, False, False, 0)
-        self.hints = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, no_show_all=True); p.add(self.hints); self.hint = -1; self.offers = []; self.typing = self.typings = self.answered = self.cleared = 0; self.composing = False; self.unpushed = None
+        self.hints = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, no_show_all=True); p.add(self.hints); self.hint = -1; self.offers = []; self.typing = self.typings = self.answered = self.cleared = 0; self.composing = False
         self.note = Gtk.Label(name="small"); p.add(self.note); self.hits = Gtk.Grid(column_homogeneous=True, column_spacing=4, row_spacing=2); p.add(self.hits); row.show(); self.words.show(); self.hits.show()
         self.found = []; self.page = self.asked_for = 0; self.back_to = 0
     # suggestions while typing. "hint" is the chosen one, -1 for none; "typings" tells an answer that comes late from the newest one
@@ -659,13 +821,11 @@ class Overlay(Gtk.Application):
     def show_hints(self, found):
         if not found and not self.offers: return
         if found: self.say("")
-        if found and not self.offers: self.unpushed = self.home            # the list may push the overlay up from the bottom of the screen
         for b in self.hints.get_children()[len(found):]: self.hints.remove(b)
         for n in range(len(self.hints.get_children()), len(found)):
             b = Gtk.Button(name="hint"); b.add(Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)); b.set_can_focus(False); b.connect("clicked", lambda _b, n=n: self.do_find(n)); b.show_all(); self.hints.add(b)
         for b, t in zip(self.hints.get_children(), found): b.get_child().set_text(t)      # set_text: never read as markup
         self.offers = found; self.choose(-1); self.hints.set_visible(bool(found)); self.hits.set_visible(not found)
-        if not found and self.unpushed: self.home = self.unpushed; self.unpushed = None
         self.shrink(); GLib.timeout_add(80, lambda: self.onscreen() and False)
     def choose(self, n):
         self.hint = n
@@ -688,7 +848,7 @@ class Overlay(Gtk.Application):
         self.find.set_visible(on); self.touch()
         if on: SUGGEST.warm(); self.words.set_text(""); self.page_of(0, []); GLib.timeout_add(80, lambda: self.onscreen() and False); GLib.idle_add(self.take_keys); return
         self.stop_hints(); self.asked_for += 1; self.shrink(); self.back_to and run("wmctrl", "-ia", hex(self.back_to)); self.back_to = 0
-    def shrink(self): self.win.resize(1, 1); [GLib.timeout_add(t, lambda: self.settle() and False) for t in (30, 150)]
+    def shrink(self): self.win.resize(1, 1); [GLib.timeout_add(t, lambda: (self.sizing or self.dragging or self.onscreen()) and False) for t in (30, 150, 400)]
     def say(self, text): self.note.set_text(text); self.note.set_visible(bool(text))
     def do_find(self, hint=-1):
         if 0 <= hint < len(self.offers): self.words.set_text(self.offers[hint]); self.words.set_position(-1)
@@ -725,12 +885,14 @@ class Overlay(Gtk.Application):
     def show_rate(self):
         self.speed.set_label(f"{self.rate:g}\u00d7"); lit(self.speed, self.rate != 1 or self.speeds.get_visible()); [lit(b, x == self.rate) for x, b in self.rates.items()]
     def set_rate(self, new):
-        if not self.name or ".firefox" not in self.name or new not in RATES: return
+        if not kind(self.name) or new not in RATES: return
         old, self.rate = self.rate, new; self.ticks = []; self.show_rate(); self.touch(); name, vid = self.name, video_id(self.meta.get("xesam:url", ""))
-        self.do_later(lambda: change_rate(self.bus, name, vid, old, new))
+        page = self.page; self.do_later((lambda: page and page.ask(type="rate", value=new)) if isinstance(kind(name), int) else lambda: change_rate(self.bus, name, vid, old, new))
     def faster(self, n): i = min(range(len(RATES)), key=lambda i: abs(RATES[i] - self.rate)) + n; 0 <= i < len(RATES) and self.set_rate(RATES[i])
     def captions(self, *_):
-        if self.name and ".firefox" in self.name: self.touch(); name, vid = self.name, video_id(self.meta.get("xesam:url", "")); self.do_later(lambda: tab_keys(self.bus, name, vid, [(0, 0x63)]))
+        page = self.page
+        if isinstance(kind(self.name), int): self.touch(); page and self.do_later(lambda: page.ask(type="do", action="captions"))
+        elif kind(self.name): self.touch(); name, vid = self.name, video_id(self.meta.get("xesam:url", "")); self.do_later(lambda: tab_keys(self.bus, name, vid, [(0, 0x63)]))
     def do_later(self, what):
         """In the background, one after the other."""
         self.todo.append(what)
@@ -739,7 +901,10 @@ class Overlay(Gtk.Application):
         if len(self.todo) == 1: threading.Thread(target=work, daemon=True).start()
     def watch_rate(self, pos):
         """Firefox doesn't say how fast a video plays, only at which second it is. So measure that over a while, in case the speed was changed on the page."""
-        now = GLib.get_monotonic_time() / 1e6; t = self.ticks
+        now = GLib.get_monotonic_time() / 1e6; t = self.ticks; s = self.now()
+        if s or isinstance(kind(self.name), int):                          # the extension knows it
+            if s and not self.todo and s["rate"] != self.rate: self.rate = s["rate"]; self.show_rate()
+            return
         if not self.playing or self.hold or self.todo: self.ticks = []; return
         if t and pos == t[-1][1]:
             if now - t[-1][0] > 6: self.ticks = []                         # it is loading
@@ -804,14 +969,14 @@ class Overlay(Gtk.Application):
     def show_mixer(self):
         on = not self.panel.get_visible(); self.panel.set_visible(on); self.touched = GLib.get_monotonic_time() / 1e6
         if on: GLib.timeout_add(80, lambda: self.onscreen() and False)
-        else: self.win.resize(1, 1); [GLib.timeout_add(t, lambda: self.settle() and False) for t in (30, 150)]
+        else: self.shrink()
     def set_mix(self, new):
         self.mix.update({k: float(v) for k, v in new.items()}); self.show_mix()
         if any(k in new for k, _ in BANDS): self.push_mix()
     def push_mix(self):
         """Apply the values in the background; while that runs, only the newest ones wait. Nothing is turned down for a boost: the limiter at the end of the filter catches what would distort."""
         if self.mixing: self.again = True; return
-        self.mixing = True; self.again = False; mix = dict(self.mix); app = self.name.split(".")[3].lower() if self.name else None
+        self.mixing = True; self.again = False; mix = dict(self.mix); app = (kind(self.name) or self.name.split(".")[3].lower()) if self.name else None
         def work():
             through = any(mix[k] for k, _ in BANDS)
             if through and not send_mix(mix): run("systemctl", "--user", "start", UNIT); send_mix(mix, 12)
@@ -824,10 +989,24 @@ class Overlay(Gtk.Application):
         threading.Thread(target=lambda: (self.safely(work), GLib.idle_add(end)), daemon=True).start()
 
     # --- suggestions when a video ends
+    def build_after(self, frame):
+        p = self.after_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, name="mix", no_show_all=True); frame.pack_start(p, False, False, 0); p.add(Gtk.Label(label="When a video ends, show 4 suggested videos:", name="small2", xalign=0)); self.afters = {}
+        b = self.again = Gtk.Button(label="Show the suggestions again", name="preset", margin_bottom=6); b.get_child().show(); b.set_no_show_all(True); b.set_can_focus(False); b.connect("clicked", lambda *_: self.reopen()); p.add(b); p.reorder_child(b, 0)
+        for k, text in AFTER: b = self.afters[k] = Gtk.Button(label=text, name="preset", hexpand=True); b.set_can_focus(False); b.connect("clicked", lambda _b, k=k: self.set_after(k)); p.add(b); lit(b, k == self.after)
+        [c.show_all() for c in p.get_children()]
+    def show_after(self): self.again.set_visible(self.hidden_now()); self.open_panel(self.after_box, not self.after_box.get_visible())
+    def hidden_now(self): return bool(self.offered and self.ideas.get(self.offered) and self.allowed() and not self.cover_box.get_visible() and not self.grid.get_visible())      # the video is over, and its suggestions were hidden
+    def reopen(self):
+        again = self.hidden_now(); self.again.hide(); self.open_panel(self.after_box, False)
+        if again: self.offer(self.ideas[self.offered])
+    def set_after(self, k):
+        self.after = k; [lit(b, n == k) for n, b in self.afters.items()]; self.touch(); self.save(); self.again.hide()
+        if self.offered and self.over > 1: self.offer(self.shown) if self.allowed() else self.withdraw()      # a video has just ended: show or hide them right away
+    def allowed(self): return self.after in ("both", "pip" if self.pic else "plain")
     def watch_end(self, p):
         """Called twice a second: get the suggestions ready near the end, show them at the end, hide them once something plays."""
         m = p.get("Metadata", {}); vid = video_id(m.get("xesam:url", "")); playing = p.get("PlaybackStatus") == "Playing"; left = (m.get("mpris:length", 0) - p.get("Position", 0)) / 1e6 if m.get("mpris:length") else 1e9
-        if vid and left < 60 and vid not in self.ideas:
+        if vid and left < 60 and vid not in self.ideas and self.after != "off":
             self.ideas = {vid: None}                                       # None = on its way
             def work():
                 try: got = suggestions(vid)
@@ -838,7 +1017,7 @@ class Overlay(Gtk.Application):
         old, was = self.last; ended = not playing and old and (vid in (None, old)) and (left < 1.5 or was < 1.5 and (vid is None or left > 1e8 or p.get("Position", 0) < 1e6))
         self.over = getattr(self, "over", 0) + 1 if ended else 0           # twice in a row, so the gap after an advert doesn't count
         if self.over > 1 and self.offered != old and self.ideas.get(old): self.offered = old; self.offer(self.ideas[old])
-        elif not ended and self.offered: self.offered = None; self.withdraw()
+        elif not ended and self.offered: self.offered = None; self.withdraw(); self.again.get_visible() and (self.again.hide(), self.shrink())
     def picks(self, grid, ideas, w, h, lines):
         for c in grid.get_children(): grid.remove(c)
         for n, (vid, title, length, data, *who) in enumerate(ideas):
@@ -849,13 +1028,16 @@ class Overlay(Gtk.Application):
             if who: col.add(Gtk.Label(label=f"{length} \u00b7 {who[0]}", name="small", xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=w // 8))
             b = Gtk.Button(name="pick"); b.add(col); b.set_can_focus(False); b.set_tooltip_text(f"{title} ({length})" if length else title); b.connect("clicked", lambda _b, v=vid, t=title: self.watch(v, t)); b.show_all(); grid.attach(b, n % 2, n // 2, 1, 1)
     def offer(self, ideas):
-        now = GLib.get_monotonic_time() / 1e6; self.touched = self.active = now; self.shown = ideas
+        self.shown = ideas
+        if not self.allowed(): self.withdraw(); return
+        self.touched = self.active = GLib.get_monotonic_time() / 1e6
         if self.pic: self.grid.hide(); self.veil(True); self.fill(); return
-        self.picks(self.grid, ideas, 188, 106, 2); self.origin = self.origin or self.home; self.grid.show(); GLib.timeout_add(80, lambda: self.onscreen() and False)
+        self.picks(self.grid, ideas, 188, 106, 2); b = Gtk.Button(label="Hide these suggestions", name="preset", halign=Gtk.Align.CENTER, margin_top=6, visible=True); b.set_can_focus(False); b.connect("clicked", lambda *_: self.withdraw()); self.grid.attach(b, 0, 2, 2, 1); self.origin = self.origin or self.wanted(); self.grid.show(); GLib.timeout_add(80, lambda: self.onscreen() and False)
     def fill(self):                                                      # four suggestions, as large as fits where the video was
         w, h = self.spot[2:]; self.filled = (w, h); tall = max(40, (h - 14) // 2 - 32); wide = min(w // 2 - 20, tall * 16 // 9)
         for c in self.cover_box.get_children(): self.cover_box.remove(c)
-        g = Gtk.Grid(column_homogeneous=True, column_spacing=4, row_spacing=4, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, hexpand=True); self.picks(g, self.shown, wide, wide * 9 // 16, 1); g.show(); self.cover_box.pack_start(g, True, True, 0)
+        g = Gtk.Grid(column_homogeneous=True, column_spacing=4, row_spacing=4, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, hexpand=True); self.picks(g, self.shown, wide, wide * 9 // 16, 1); g.show()
+        o = Gtk.Overlay(visible=True); o.add(g); x = Gtk.Button(image=Gtk.Image.new_from_pixbuf(icon("close", 18)), always_show_image=True, halign=Gtk.Align.END, valign=Gtk.Align.START, visible=True); x.set_can_focus(False); x.set_tooltip_text("Hide these suggestions"); x.connect("clicked", lambda *_: self.withdraw()); o.add_overlay(x); self.cover_box.pack_start(o, True, True, 0)
     def veil(self, on):
         """Suggestions over the finished video. The video window stays open behind them, invisible so it can't shine through when this dims."""
         if on == self.cover_box.get_visible(): return
@@ -867,26 +1049,32 @@ class Overlay(Gtk.Application):
         self.grid.hide(); self.win.resize(1, 1)
         if self.origin and not self.pic: self.home = self.origin; self.origin = None
         [GLib.timeout_add(t, lambda: self.settle() and False) for t in (30, 150)]
-    def onscreen(self):
-        W, H = self.win.get_size(); m = Gdk.Display.get_default().get_monitor_at_point(*self.home).get_geometry()
-        self.home = (max(m.x, min(self.home[0], m.x + m.width - W - 14)), max(m.y, min(self.home[1], m.y + m.height - H - 14))); self.settle(); self.pic and self.fit()
+    def wanted(self): return self.pushed[0] if self.pushed and self.pushed[1] == self.home else self.home      # moved since by something else: that counts
+    def inside_screen(self):
+        """Stay on the screen at the present size. A menu may push the overlay up or left; once there is room again it goes back to where it was."""
+        W, H = self.win.get_size(); want = self.wanted(); m = Gdk.Display.get_default().get_monitor_at_point(*want).get_geometry()
+        self.home = (max(m.x, min(want[0], m.x + m.width - W - 14)), max(m.y, min(want[1], m.y + m.height - H - 14))); self.pushed = (want, self.home) if self.home != want else None; self.settle()
+    def grown(self, _w, a):
+        """A song's cover makes the controls wider: stay on the screen."""
+        if a.width != self.wide: self.wide = a.width; GLib.idle_add(lambda: not (self.pic or self.sizing or self.dragging) and self.inside_screen() and False)
+    def onscreen(self): self.inside_screen(); self.pic and self.fit()
     def watch(self, vid, title):
         """Open the chosen video in the browser; if a video was showing in here, the new one takes its place."""
         searched = self.find.get_visible(); before = self.back_to if searched and self.back_to else active()
         if searched: self.show_find(False)
-        gone = self.showing()
-        if self.playing: self.call("Pause")                               # its tab is closed once the new video plays
+        gone = self.showing(); web = kind(self.name) or default_browser(); page = Link.to(web) if isinstance(web, int) else None
+        if self.playing and not (page and web == kind(self.name)): self.call("Pause")                               # its tab is closed once the new video plays
         if self.picking: gone.append(self.picking)                         # picked a moment ago and already replaced
         self.replaced.update(dict.fromkeys(gone)); self.replaced.pop(vid, None); self.picked = self.picking = vid; mine = self.turn = getattr(self, "turn", 0) + 1; late = lambda: mine != self.turn
+        if web != "firefox": self.watch_elsewhere(web, vid, title, before, late); return
         small = windows("firefox")[1]; self.inside = self.inside or ("here" if self.pic else "own" if video_id(self.meta.get("xesam:url", "")) and len(small) == 1 else False); old = self.pic.get_xid() if self.pic else small[0] if self.inside == "own" and small else None; bus = Gio.bus_get_sync(Gio.BusType.SESSION); self.withdraw()
         def playing():
             n = browser_of(bus)
             try: p = n and bus.call_sync(n, PATH, "org.freedesktop.DBus.Properties", "GetAll", GLib.Variant("(s)", (PLAYER,)), None, 0, 600, None).unpack()[0]
             except GLib.Error: return False
             return bool(p) and p.get("PlaybackStatus") == "Playing" and video_id(p.get("Metadata", {}).get("xesam:url", "")) == vid
-        flat = lambda t: " ".join(t.split())
         def page():                                                        # the browser window showing the new video, even if it is behind others
-            return next((x for x in windows("firefox")[0] if flat(title)[:30] in flat(run("xprop", "-id", hex(x), "-f", "_NET_WM_NAME", "8u", " $0", "_NET_WM_NAME").replace('\\"', '"'))), None)
+            return next((x for x in windows("firefox")[0] if flat(title)[:30] in flat(name_of(x))), None)
         def start(stay):
             """True once the new video plays."""
             # a picture left open would keep Firefox reporting the old video
@@ -902,7 +1090,7 @@ class Overlay(Gtk.Application):
             if late() or not wait(playing, 3): return False
             if self.inside:
                 n = pop_out(bus, stay, late)
-                if n and not late(): small = windows(n.split(".")[3])[1]; small and self.inside == "here" and GLib.idle_add(self.dock, small[0])
+                if n and not late(): small = windows(kind(n))[1]; small and self.inside == "here" and GLib.idle_add(self.dock, small[0])
             return True
         def work():
             ok = False
@@ -916,9 +1104,44 @@ class Overlay(Gtk.Application):
             try: self.tidy(bus, vid, late)
             finally: late() or self.replaced.clear()                       # nothing is left over for a later pick
         threading.Thread(target=lambda: self.safely(work), daemon=True).start()
+    def watch_elsewhere(self, web, vid, title, before, late):
+        """The same in a Chromium browser. With the extension the video changes within the page and its picture stays open; without it, a new tab opens and the old one stays, paused."""
+        here = bool(self.pic); self.replaced.clear(); self.withdraw(); url = f"https://www.youtube.com/watch?v={vid}"
+        def start():
+            pid = web if isinstance(web, int) else None; page = pid and Link.to(pid)
+            if page: ok = page.ask(50, type="open", id=vid) is True
+            else:
+                open_page(web, url)
+                if not wait(lambda: late() or showing_window(title, pid), 25) or late(): return
+                time.sleep(1); pid = pid or showing_window(title)[1]; page = Link.to(pid); ok = False
+                if active() != before and active() in windows(pid)[0]: run("wmctrl", "-ia", hex(before))
+                if page: ok = wait(lambda: page.state and page.state["id"] == vid, 5) and (page.state["playing"] or page.ask(12, type="do", action="play") is True)
+                else:
+                    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+                    def plays():
+                        n = next((n for n in bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames", None, None, 0, 600, None).unpack()[0] if kind(n) == pid), None)
+                        try: p = n and bus.call_sync(n, PATH, "org.freedesktop.DBus.Properties", "GetAll", GLib.Variant("(s)", (PLAYER,)), None, 0, 600, None).unpack()[0]
+                        except GLib.Error: return False
+                        return bool(p) and p.get("PlaybackStatus") == "Playing" and flat(p.get("Metadata", {}).get("xesam:title", ""))[:30] == flat(title)[:30]
+                    for pause in (1.5, 4, 4):                              # a new page may not start by itself; YouTube's play key (K) starts it
+                        if wait(lambda: late() or plays(), pause) or not (w := showing_window(title, pid)): break
+                        with Attentive(w[0]): key_to(w[0], 0, 0x6b)
+            if page and ok and here and not late():
+                if not windows(pid)[1]: page_pip(pid, True)
+                small = windows(pid)[1]; small and GLib.idle_add(lambda: self.pic or self.dock(small[0]))
+        def work():
+            with self.one:
+                if late(): return
+                try:
+                    if isinstance(web, int) and not Link.to(web):
+                        with Behind(web, before): start()
+                    else: start()
+                finally:
+                    if not late(): self.picking = None
+        threading.Thread(target=lambda: self.safely(work), daemon=True).start()
     def showing(self):
         """[id] of the YouTube video in here, if its tab is one that may be closed: not a playlist. (Live streams are left out in tidy.)"""
-        m = self.meta if ".firefox" in (self.name or "") else {}; url = str(m.get("xesam:url", "")); v = video_id(url)
+        m = self.meta if kind(self.name) == "firefox" else {}; url = str(m.get("xesam:url", "")); v = video_id(url)
         if v: return [v] if m.get("mpris:length") and not re.search(r"[?&]list=|//music\.", url) else []
         return [self.offered] if self.offered else []
     def tidy(self, bus, new, late):
@@ -1006,12 +1229,12 @@ class Overlay(Gtk.Application):
         if not at: self.pic = None; return False
         if self.sizing: pic = self.pic; self.pic = None; self.end_sizing(); self.pic = pic
         run("wmctrl", "-ir", hex(xid), "-b", "add,above,sticky"); run("xprop", "-id", hex(xid), "-remove", "_NET_WM_WINDOW_OPACITY"); self.watch_pic = Watch(xid, self.follow)
-        self.origin = self.origin or self.home; w = self.sizes["video"]; h = round(w * at[3] / at[2]); self.box.set_size_request(-1, -1); self.spot = (*at[:2], w, h); self.asked = GLib.get_monotonic_time() / 1e6
+        self.origin = self.origin or self.wanted(); w = self.sizes["video"]; h = round(w * at[3] / at[2]); self.box.set_size_request(-1, -1); self.spot = (*at[:2], w, h); self.asked = GLib.get_monotonic_time() / 1e6
         self.img.hide(); self.video.show(); self.video.set_size_request(w, h); self.win.resize(1, 1); GLib.timeout_add(500, self.follow)
         if self.grid.get_visible(): self.offer(self.shown)
         return False
     def undock(self):
-        self.sizing and self.end_sizing(); self.unpushed = None; self.ending += 1; self.drop_ghost(); self.watch_pic and self.watch_pic.stop(); self.watch_pic = None
+        self.sizing and self.end_sizing(); self.ending += 1; self.drop_ghost(); self.watch_pic and self.watch_pic.stop(); self.watch_pic = None
         if self.origin: self.home = self.origin                          # back where it was before the video opened, unless it was moved since
         moved = self.cover_box.get_visible(); self.pic = self.spot = None; self.veil(False); moved and self.offer(self.shown)   # the video was closed: suggestions go below the controls
         self.video.hide(); self.img.show(); self.box.set_size_request(self.sizes["narrow"], -1); self.win.resize(1, 1); [GLib.timeout_add(t, lambda: self.settle() and False) for t in (30, 150)]   # after it has shrunk
@@ -1020,8 +1243,7 @@ class Overlay(Gtk.Application):
         if self.sizing:                                                  # nothing to place until the drag ends
             if self.cover_box.get_visible() and self.filled != tuple(self.spot[2:]): self.fill()
             return False
-        W, H = self.win.get_size(); m = Gdk.Display.get_default().get_monitor_at_point(*self.home).get_geometry()
-        self.home = (max(m.x, min(self.home[0], m.x + m.width - W - 14)), max(m.y, min(self.home[1], m.y + m.height - H - 14))); self.settle()
+        self.inside_screen()
         if self.cover_box.get_visible() and self.filled != tuple(self.spot[2:]): self.fill()
         self.win.queue_draw(); return False
     # --- resizing: drag any corner, either side, or any edge of the video; the opposite side stays still
@@ -1049,7 +1271,7 @@ class Overlay(Gtk.Application):
     def start_sizing(self, side, end, e, corner):
         (x, y), (W, H) = self.win.get_position(), self.win.get_size(); m = Gdk.Display.get_default().get_monitor_at_point(*self.home).get_geometry()
         w = self.spot[2] if self.pic else self.box.get_allocated_width(); tall = self.spot[3] / self.spot[2] if self.pic else 0
-        if self.pic: most = min(m.width * .9, (m.height - 180 - sum(p.get_allocated_height() for p in (self.panel, self.find, self.speeds, self.keys_box) if p.get_visible())) / tall); least = min(w, 400) if corner else max(120, 80 / tall)      # Firefox's own least size
+        if self.pic: most = min(m.width * .9, (m.height - 180 - sum(p.get_allocated_height() for p in (self.panel, self.find, self.speeds, self.after_box, self.keys_box) if p.get_visible())) / tall); least = min(w, 400) if corner else max(120, 80 / tall)      # Firefox's own least size
         else: most = m.width * .6; least = NARROW
         s = self.sizing = {"side": side, "end": end, "x": e.x_root, "y": e.y_root, "w": w, "tall": tall, "least": math.ceil(least), "most": int(most), "left": x, "right": x + W, "top": y, "bottom": y + H, "now": w, "down": self.spot[1] - y if self.pic else 0}
         around = [(x, y, W, H), *map(self.outline, (s["least"], max(s["least"], s["most"])))]      # the canvas: room for every size on the way
@@ -1066,13 +1288,13 @@ class Overlay(Gtk.Application):
             self.asked = GLib.get_monotonic_time() / 1e6; self.spot = (x + (W - w) // 2, self.spot[1] if s["end"] >= 0 else s["bottom"] - H + s["down"], w, round(w * s["tall"]))
             if not self.ghost: self.send_video(*self.spot)                # no copy of the picture: its own window has to come along
     def end_sizing(self):
-        self.unpushed = None
         x, y, W, H = self.sizing["at"]; self.measure(self.sizing["now"]); self.sizing = None; self.home = (x - SHIFTS[self.step][0], y - SHIFTS[self.step][1])
         self.win.get_window().move_resize(x, y, W, H); self.win.resize(1, 1); self.win.check_resize(); self.settle()
-    def save(self): at = self.origin or self.home; json.dump({"x": at[0], "y": at[1], **self.sizes, "mix": self.mix}, open(STATE, "w"))
+    def save(self): at = self.origin or self.wanted(); json.dump({"x": at[0], "y": at[1], **self.sizes, "mix": self.mix, "after": self.after}, open(STATE, "w"))
     def cut(self, _w, c):                                                # make the gap see-through; the video window is right behind it
         if self.ghost and not self.cover_box.get_visible(): a = self.video.get_allocation(); self.ghost.paint(c, a.x, a.y, a.width, a.height)
         elif self.pic and not self.cover_box.get_visible(): a = self.video.get_allocation(); c.set_operator(cairo.OPERATOR_CLEAR); c.rectangle(a.x, a.y, a.width, a.height); c.fill(); c.set_operator(cairo.OPERATOR_OVER)
+        if self.words_now and self.pic and not self.cover_box.get_visible(): self.write_words(c)
         return False
     def follow(self):
         if not self.pic: return False
@@ -1099,9 +1321,13 @@ class Overlay(Gtk.Application):
     def put(self, x, y):
         self.win.move(x, y)
         if self.pic: a = self.video.get_allocation(); self.spot = (x + a.x, y + a.y, *self.spot[2:]); self.asked = GLib.get_monotonic_time() / 1e6; self.ghost or self.send_video(*self.spot)
+    def close_picture(self):
+        b = kind(self.name); page = self.page
+        if isinstance(b, int) and page and page.state: self.do_later(lambda: page_pip(b, False))      # closed by its window, it would pause
+        else: run("wmctrl", "-ic", hex(self.pic.get_xid()))
     def close(self):                                                     # hiding the overlay puts the video back in its tab
         self.show_find(False); self.dragging = False; self.sizing and self.end_sizing()
-        if self.pic: run("wmctrl", "-ic", hex(self.pic.get_xid())); self.undock()
+        if self.pic: self.close_picture(); self.undock()
         self.win.hide()
 
     def hold_open(self): Gio.Application.hold(self); return True
@@ -1122,18 +1348,20 @@ class Overlay(Gtk.Application):
             p = r[0]; score = (p.get("PlaybackStatus") == "Playing", "list=" in str(p.get("Metadata", {}).get("xesam:url", "")), n == self.name)
             if best is None or score > best[0]: best = (score, n, p)
         if not best or best[2].get("PlaybackStatus") == "Stopped":
-            self.name = None; self.meta = {}; self.title.set_text("Nothing is playing"); self.artist.set_text("Start a playlist on YouTube"); self.time.set_text(""); self.cover(None); p = {}
+            self.name = self.page = None; self.meta = {}; self.heard_page(); self.title.set_text("Nothing is playing"); self.artist.set_text("Start a playlist on YouTube"); self.time.set_text(""); self.cover(None); p = {}
             for b in (self.prev, self.back, self.play, self.fwd, self.next, self.bar, self.tab, self.pip, self.speed, self.cc): b.set_sensitive(False)
             self.playing = False; self.heard([]); self.watch_end({})
             return True
-        _, self.name, p = best; self.watch_end(p)
+        _, self.name, p = best; web = kind(self.name); p["Metadata"] = with_page(self.name, p.get("Metadata", {})); self.page = Link.to(web) if isinstance(web, int) else None; self.watch_end(p)
         if self.name != self.mixed: self.mixed = self.name; any(self.mix[k] for k, _ in BANDS) and self.push_mix()   # a browser that just appeared gets the mix too
         m = self.meta = p.get("Metadata", {})
-        for b in (self.tab, self.pip): b.set_sensitive(".firefox" in self.name)
-        for b in (self.speed, self.cc): b.set_sensitive(".firefox" in self.name and bool(video_id(m.get("xesam:url", ""))))
+        for b in (self.tab, self.pip): b.set_sensitive(bool(web))
+        for b in (self.speed, self.cc): b.set_sensitive(bool(web and video_id(m.get("xesam:url", ""))))
+        s = self.now(); self.heard_page(); lit(self.cc, bool(s and s["captions"])); s and self.cc.set_sensitive(s["captions"] is not None)
+        if self.noted: self.noted -= 1; self.noted or self.open_panel(self.tip, False)
         self.title.set_text(m.get("xesam:title") or "Unknown"); self.artist.set_text(", ".join(m.get("xesam:artist") or []).replace(" - Topic", "")); self.cover(m.get("mpris:artUrl"))
         length, pos = m.get("mpris:length", 0), p.get("Position", 0)
-        self.play.set_sensitive(True); self.prev.set_sensitive(bool(p.get("CanGoPrevious") or length and p.get("CanSeek"))); self.next.set_sensitive(p.get("CanGoNext", False)); [b.set_sensitive(bool(length and p.get("CanSeek"))) for b in (self.bar, self.back, self.fwd)]
+        self.play.set_sensitive(True); self.prev.set_sensitive(bool(p.get("CanGoPrevious") or length and p.get("CanSeek"))); self.next.set_sensitive(bool(p.get("CanGoNext") or s and s["canNext"])); [b.set_sensitive(bool(length and p.get("CanSeek"))) for b in (self.bar, self.back, self.fwd)]
         self.play.get_image().set_from_pixbuf(self.faces["pause" if p.get("PlaybackStatus") == "Playing" else "play"])
         self.playing = p.get("PlaybackStatus") == "Playing"; self.watch_rate(pos); self.listen()
         if self.hold: self.hold -= 1
@@ -1171,8 +1399,9 @@ class Overlay(Gtk.Application):
             self.heard(read_streams(out or ""))
         self.pactl(["list", "sink-inputs"], done)
     def heard(self, streams):
-        s = find_stream(streams, self.name or "", self.meta.get("xesam:title"), self.playing); self.stream = s and s["index"]
-        if s: self.level = min(s["level"], 1); self.muted = s["mute"]
+        s = find_stream(streams, self.name or "", self.meta.get("xesam:title"), self.playing); self.stream = s and s["index"]; now = self.now()
+        if not s and now: self.stream = "page"; self.level = now["volume"]; self.muted = now["muted"]      # which stream it is isn't certain: YouTube's own volume
+        elif s: self.level = min(s["level"], 1); self.muted = s["mute"]
         self.show_level()
     def show_level(self):
         if self.level > .005: self.loud = self.level
@@ -1198,7 +1427,9 @@ class Overlay(Gtk.Application):
         self.changes += 1; self.show_level(); self.sending or self.flush()
     def flush(self, *_):                                                 # one at a time; a fast drag only sends its newest value
         self.sending = bool(self.queue) and self.stream is not None
-        if self.sending: what = next(iter(self.queue)); self.pactl([f"set-sink-input-{what}", str(self.stream), self.queue.pop(what)], self.flush)
+        if self.sending and self.stream == "page":
+            what = next(iter(self.queue)); v = self.queue.pop(what); page = self.page; self.do_later(lambda: (page and page.ask(type="volume", **({"muted": v == "1"} if what == "mute" else {"value": int(v[:-1]) / 100})), GLib.idle_add(lambda: self.flush() and False)))
+        elif self.sending: what = next(iter(self.queue)); self.pactl([f"set-sink-input-{what}", str(self.stream), self.queue.pop(what)], self.flush)
         else: self.queue.clear()
     def tick(self):
         if not self.win.get_visible(): return False
@@ -1245,13 +1476,13 @@ class Overlay(Gtk.Application):
         if self.dragging: 
             a, b, x, y = self.dragging; p = self.win.get_position()
             if p != (x, y):                                              # a click that did not move it must not change the saved spot
-                self.origin = self.unpushed = None; self.home = (p[0] - SHIFTS[self.step][0], p[1] - SHIFTS[self.step][1]); self.save()
-        self.dragging = False; self.lower(); click, self.pressed = self.pressed, None; click and e and self.call("PlayPause")      # a click on the picture
+                self.origin = None; self.home = (p[0] - SHIFTS[self.step][0], p[1] - SHIFTS[self.step][1]); self.save()
+        self.dragging = False; self.lower(); self.pressed = None           # a click on the picture does nothing: only the button and the keys pause
 
 if len(sys.argv) == 3 and sys.argv[1] == "skip": jump(Gio.bus_get_sync(Gio.BusType.SESSION), None, int(sys.argv[2]))
 elif len(sys.argv) == 3 and sys.argv[1] == "do" and sys.argv[2] in ("PlayPause", "Next", "Previous"): press(Gio.bus_get_sync(Gio.BusType.SESSION), sys.argv[2])
 elif len(sys.argv) == 3 and sys.argv[1] == "do" and sys.argv[2] in ("Faster", "Slower", "Captions"):      # the running overlay knows the speed
-    try: Gio.bus_get_sync(Gio.BusType.SESSION).call_sync("local.lights.MusicOverlay", "/local/lights/MusicOverlay", "org.gtk.Actions", "Activate", GLib.Variant("(sava{sv})", (sys.argv[2], [], {})), None, 1, 2000, None)
+    try: Gio.bus_get_sync(Gio.BusType.SESSION).call_sync("io.github.mug_costanza.YouTubePopout", "/io/github/mug_costanza/YouTubePopout", "org.gtk.Actions", "Activate", GLib.Variant("(sava{sv})", (sys.argv[2], [], {})), None, 1, 2000, None)
     except GLib.Error: sys.exit("The pop-out isn't running")
 elif len(sys.argv) == 2 and sys.argv[1] in ("tab", "pip"):
     bus = Gio.bus_get_sync(Gio.BusType.SESSION); n = browser_of(bus); sys.exit(not (n and (go_to_tab if sys.argv[1] == "tab" else toggle_pip)(bus, n)))

@@ -1,9 +1,9 @@
 #!/bin/bash
 # Installs YouTube Pop-out for the user who runs it. Safe to run again: that updates it. In a terminal it asks there, otherwise in a window.
-# --yes: don't ask, also not before installing missing packages
+# --yes: don't ask, also not before installing missing packages. --brave: add the extension to Brave (without it, you are asked; with only --yes, it isn't added)
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd); name="YouTube Pop-out"; yes=; share=$HOME/.local/share/music-overlay/sounds; cd "$here"
-for a in "$@"; do case $a in --yes) yes=1;; *) echo "Unknown option: $a"; exit 2;; esac; done
+here=$(cd "$(dirname "$0")" && pwd); name="YouTube Pop-out"; yes=; brave=; share=$HOME/.local/share/music-overlay/sounds; cd "$here"
+for a in "$@"; do case $a in --yes) yes=1;; --brave) brave=1;; *) echo "Unknown option: $a"; exit 2;; esac; done
 [ "$(id -u)" != 0 ] || { echo "Run this as yourself, without sudo."; exit 1; }
 if [ -t 0 ] || [ -n "$yes" ] || [ -z "${DISPLAY:-}" ] || ! command -v zenity >/dev/null; then window=; else window=1; fi
 tell() { if [ -n "$window" ]; then zenity --info --no-markup --width=420 --title="$name" --text="$1" 2>/dev/null || true; else echo "$1"; fi; }
@@ -21,7 +21,8 @@ else
         if [ -n "$window" ]; then pkexec apt-get install -y "${missing[@]}"; else sudo apt-get install -y "${missing[@]}"; fi || fail "The packages could not be installed. Try: sudo apt update && sudo apt install ${missing[*]}"
     fi
 fi
-command -v firefox >/dev/null || tell "Firefox isn't installed. $name controls the video that plays in Firefox, so install that too."
+others=; for b in google-chrome-stable brave-browser microsoft-edge chromium vivaldi opera; do ! command -v $b >/dev/null || others=1; done
+command -v firefox >/dev/null || [ -n "$others" ] || tell "No browser was found that $name works with. It controls the video that plays in Firefox, Chrome, Brave, Edge, Chromium, Vivaldi or Opera."
 
 # --- the program
 mkdir -p ~/.local/bin ~/.local/share/{applications,icons} "$share" ~/.config/pipewire ~/.config/systemd/user
@@ -34,7 +35,13 @@ sed "s#@HOME@#$HOME#g" mixer/video-mixer.conf.in > ~/.config/pipewire/video-mixe
 cp mixer/video-mixer.service ~/.config/systemd/user/
 [ -n "${NO_SERVICE:-}" ] || { systemctl --user daemon-reload; systemctl --user enable --now video-mixer.service; }
 python3 firefox/clean-picture.py
+install -m 755 bin/popout-bridge "$share/../popout-bridge"; rm -rf "$share/../extension"; mkdir "$share/../extension"; cp extension/manifest.json extension/*.js extension/*.png "$share/../extension/"; install -m 644 extension/youtube-popout.crx "$share/../"
+./browsers.sh
+at=$HOME/.config/BraveSoftware/Brave-Browser; note=
+if [ -e "$at/External Extensions/kadcljgfjeimknhkfnlkiogfjoeidcgi.json" ]; then brave=1; elif command -v brave-browser >/dev/null && [ -z "$brave$yes" ] && ask "Add the $name extension to Brave? It lets the pop-out open picture-in-picture, change videos, speed and captions there. It only sees YouTube, and sends nothing anywhere else."; then brave=1; fi
+[ -z "$brave" ] || { ./browsers.sh brave; note=" Close Brave and open it again once."; }
+[ -z "$others" ] || note="$note For Chrome, Edge and other Chromium browsers: open chrome://extensions, switch on Developer mode, press Load unpacked, and choose the folder $HOME/.local/share/music-overlay/extension (Ctrl+L lets you paste that)."
 install -m 644 icons/music-overlay.svg ~/.local/share/icons/music-overlay.svg
 printf '[Desktop Entry]\nType=Application\nName=YouTube Pop-out\nComment=A small player that floats over everything; open it again to hide or show it\nExec="%s"\nIcon=%s\nCategories=AudioVideo;Player;\nKeywords=youtube;music;video;pip;\n' "$HOME/.local/bin/music-overlay" "$HOME/.local/share/icons/music-overlay.svg" > ~/.local/share/applications/music-overlay.desktop
 again=; ! pgrep -u "$(id -u)" -f 'python3 .*/music-overlay$' >/dev/null || again=" The one that is open now is still the old one: close it with its ×, then open it again."
-tell "$name is installed. Open YouTube Pop-out from the menu, or run: music-overlay. Close Firefox and open it again once, so that its own buttons stay off the picture.$again"
+tell "$name is installed. Open YouTube Pop-out from the menu, or run: music-overlay. If you use Firefox, close it and open it again once, so that its own buttons stay off the picture.$note$again"

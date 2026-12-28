@@ -4,9 +4,9 @@
 
 # YouTube pop-out for Linux
 
-A small always-on-top player that floats over everything and controls the video or song playing in Firefox.
+A small always-on-top player that floats over everything and controls the video or song playing in Firefox, Chrome or Brave.
 
-[Install](#install) · [Features](#features) · [Shortcuts](#shortcuts) · [If it doesn't work](#if-it-doesnt-work) · [Sounds](#sounds)
+[Install](#install) · [Features](#features) · [Chrome and Brave](#chrome-brave-and-other-chromium-browsers) · [Shortcuts](#shortcuts) · [If it doesn't work](#if-it-doesnt-work) · [Sounds](#sounds)
 
 <img src="docs/main.webp" width="630" alt="The pop-out: a video with the title, a volume slider, a position bar and the playback buttons below it">
 
@@ -15,9 +15,9 @@ A small always-on-top player that floats over everything and controls the video 
 ## Features
 
 - **Control what plays**: play, pause, skip, volume, playback speed, and YouTube's captions
-- **The video inside it**: Firefox's picture-in-picture video sits inside the pop-out; move and resize them as one
+- **The video inside it**: the browser's picture-in-picture video sits inside the pop-out; move and resize them as one
 - **Search**: a YouTube search, with suggestions as you type, that replaces the current video
-- **What's next**: suggested videos when one ends
+- **What's next**: suggested videos when one ends: always, only when you use picture-in-picture, only when you don't, or never. Hidden ones come back with a button in the same menu
 - **Mixer**: sub, bass, mids, voices, treble, balance, reverb, lo-fi
 - **Background sounds**: two at once (rain, ocean, coffee shop, white noise...), with or without music
 - **Keyboard shortcuts** you can see and change in the pop-out (Cinnamon)
@@ -49,11 +49,11 @@ Without the video, only the controls stay:
 
 ## Install
 
-For Linux Mint, or another Debian or Ubuntu system, with X11, PipeWire and Firefox. The keyboard shortcuts need Cinnamon.
+For Linux Mint, or another Debian or Ubuntu system, with X11, PipeWire, and Firefox, Chrome or Brave. The keyboard shortcuts need Cinnamon.
 
 ### With the setup file
 
-1. Get `YouTubePopout-Setup` (69 MB, most of it sounds). While this repository is private and has no downloads, make it yourself with `./make-setup.sh`; it lands in `dist/` and can be copied to another PC.
+1. Download `YouTubePopout-Setup` (69 MB, most of it sounds) from the [latest release](https://github.com/Mug-Costanza/youtube-popout/releases/latest). `./make-setup.sh` makes the same file from the source.
 2. Right-click it, Properties, Permissions, and allow it to run as a program. A download loses that permission; a copy on a USB stick may too.
 3. Double-click it and choose Run. If something is missing, it asks before installing that, and your password is needed only then.
 
@@ -67,8 +67,15 @@ cd youtube-popout
 
 ### Then
 
-1. Close Firefox and open it again once. The installer adds a rule to its `userChrome.css` that keeps Firefox's own controls off the picture.
-2. Open **YouTube Pop-out** from the menu and play a video in Firefox.
+1. Get your browser ready, once:
+
+   | | |
+   |---|---|
+   | **Firefox** | Close it and open it again. The installer adds a rule to its `userChrome.css` that keeps Firefox's own controls off the picture |
+   | **Brave** | The installer asks whether to add the pop-out's extension. Say yes, then close Brave and open it again. (Or add it by hand, as in Chrome) |
+   | **Chrome**, Edge, Chromium, Vivaldi, Opera | Open `chrome://extensions`, switch on **Developer mode**, press **Load unpacked**, press `Ctrl+L`, paste `~/.local/share/music-overlay/extension`, and press Enter |
+
+2. Open **YouTube Pop-out** from the menu and play a video.
 3. Press the keyboard button in the pop-out to give it a shortcut for hiding and showing it.
 
 ### Needs, update, remove
@@ -85,7 +92,26 @@ cd youtube-popout
 |---|---|
 | Nothing happens on a double-click | Run `./YouTubePopout-Setup` in a terminal to see why |
 | The mixer does nothing | `systemctl --user status video-mixer.service` says whether its sound filter runs |
+| Speed and captions are gray in Chrome or Brave | The extension is missing or switched off, see `chrome://extensions`. If you had the page open before you added it, reload the page |
 | Firefox's buttons are on the picture | Firefox hasn't been closed since the installation. `python3 firefox/clean-picture.py remove` takes the rule out again |
+
+## Chrome, Brave and other Chromium browsers
+
+They tell other programs only a title and a position. The rest needs a small extension, which only sees youtube.com and only talks to the pop-out on your computer.
+
+| | With the extension | Without it |
+|---|---|---|
+| Play, pause, skip, position, volume, mixer | yes | yes |
+| Picture-in-picture | one press | right-click the video twice, choose Picture in picture, then press the pop-out's button |
+| Another video from the search | replaces the current one in its tab | opens a new tab; the old one stays, paused |
+| Speed, captions, suggestions at the end | yes | no |
+| Go to the browser tab | the tab | the window |
+
+- **Tested** with Brave and Chrome 159. Edge, Chromium, Vivaldi and Opera should work the same way but haven't been tried. Browsers from Flatpak or Snap can't start the pop-out's helper, so they work as without the extension at best.
+- **Not in the Chrome Web Store**: Chrome takes the extension only by hand, may remind you that Developer mode is on, and doesn't update it by itself. After an update of the pop-out, press the round arrow on its card in `chrome://extensions`. Brave calls it an extension it can't verify, for the same reason.
+- **A browser installed after the pop-out**: run `./install.sh` again.
+- **"youtube.com" on the picture**: Chromium always writes it at the top of its picture-in-picture, so that you know where a picture comes from. That stays visible.
+- `extension/PROTOCOL.md` describes the messages between the extension and the pop-out.
 
 ## Shortcuts
 
@@ -111,4 +137,4 @@ The recordings come from radio aporee on archive.org and are public domain or [C
 
 ## The other version
 
-[Popout Player](https://github.com/Mug-Costanza/popout-player) is a separate app that doesn't need Firefox.
+[Popout Player](https://github.com/Mug-Costanza/popout-player) is a separate app that doesn't need a browser.
