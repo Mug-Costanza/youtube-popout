@@ -2,9 +2,11 @@
 
 <img src="icons/music-overlay.svg" width="96" alt="">
 
-# YouTube pop-out for Linux
+# YouTube Pop-out
 
-A small always-on-top player that floats over everything and controls the video or song playing in Firefox, Chrome or Brave.
+A small always-on-top player that floats over everything and controls the video or song playing in your browser. For Windows and Linux.
+
+### [⬇ Download for Windows](https://github.com/Mug-Costanza/youtube-popout/releases/latest/download/YouTube-Pop-out-windows-setup.exe) &nbsp;·&nbsp; [⬇ Download for Linux](https://github.com/Mug-Costanza/youtube-popout/releases/latest/download/YouTubePopout-Setup)
 
 [Install](#install) · [Features](#features) · [Chrome and Brave](#chrome-brave-and-other-chromium-browsers) · [Shortcuts](#shortcuts) · [If it doesn't work](#if-it-doesnt-work) · [Sounds](#sounds)
 
@@ -50,15 +52,29 @@ Without the video, only the controls stay:
 
 ## Install
 
+### Windows
+
+For 64-bit Windows 10 and 11, with Chrome, Brave or Edge.
+
+1. **[Download for Windows](https://github.com/Mug-Costanza/youtube-popout/releases/latest/download/YouTube-Pop-out-windows-setup.exe)** and open the file.
+2. If Windows says **Windows protected your PC**, click **More info**, then **Run anyway**. (The file isn't signed by a company, so Windows doesn't know it.) Then click through the setup.
+3. The pop-out opens and shows how to connect your browser, one step at a time. You do that once; it takes about a minute.
+
+That's all: play a video on YouTube, and it shows up in the pop-out.
+
+Don't want to install anything? The [portable file](https://github.com/Mug-Costanza/youtube-popout/releases/latest/download/YouTube-Pop-out-windows-portable.exe) is the same program in one file that just runs. [More about the Windows version](desktop/README.md).
+
+### Linux
+
 For Linux Mint, or another Debian or Ubuntu system, with X11, PipeWire, and Firefox, Chrome or Brave. The keyboard shortcuts need Cinnamon.
 
-### With the setup file
+#### With the setup file
 
-1. Download `YouTubePopout-Setup` (69 MB, most of it sounds) from the [latest release](https://github.com/Mug-Costanza/youtube-popout/releases/latest). `./make-setup.sh` makes the same file from the source.
+1. **[Download for Linux](https://github.com/Mug-Costanza/youtube-popout/releases/latest/download/YouTubePopout-Setup)** (69 MB, most of it sounds). `./make-setup.sh` makes the same file from the source.
 2. Right-click it, Properties, Permissions, and allow it to run as a program. A download loses that permission; a copy on a USB stick may too.
 3. Double-click it and choose Run. If something is missing, it asks before installing that, and your password is needed only then.
 
-### From the source
+#### From the source
 
 ```sh
 gh repo clone Mug-Costanza/youtube-popout
@@ -66,7 +82,7 @@ cd youtube-popout
 ./install.sh
 ```
 
-### Then
+#### Then
 
 1. Get your browser ready, once:
 
@@ -79,7 +95,7 @@ cd youtube-popout
 2. Open **YouTube Pop-out** from the menu and play a video.
 3. To keep its icon in the taskbar, right-click it there and choose **Pin to panel**. The keyboard button in the pop-out also gives it a shortcut for hiding and showing it.
 
-### Needs, update, remove
+#### Needs, update, remove
 
 | | |
 |---|---|
@@ -88,6 +104,8 @@ cd youtube-popout
 | **Remove** | `./uninstall.sh`; with `--all` also its settings. Without the source: `./YouTubePopout-Setup --unpack popout`, then `popout/uninstall.sh` |
 
 ## If it doesn't work
+
+On Linux. For Windows, see [the Windows version](desktop/README.md).
 
 | | |
 |---|---|
