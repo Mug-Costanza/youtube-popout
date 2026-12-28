@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Small music controls that float over everything. Run it again to hide or show them.
+"""Small music controls that float over everything. Run it again to hide or show them; "music-overlay show" only shows them (its entry in the menu and the taskbar).
 "music-overlay skip 10" or "skip -10" jumps that many seconds without showing anything;
 "music-overlay do PlayPause" (or Next, Previous, Faster, Slower, Captions) presses that button;
 "music-overlay tab" shows the browser tab that is playing; "music-overlay pip" opens or closes its picture-in-picture.
@@ -30,6 +30,8 @@ DIM_AFTER, DIM_TO, SHIFT_EVERY, HIDE_AFTER = (float(v) for v in os.environ.get("
 SHIFTS = [(0, 0), (6, 3), (12, 8), (5, 13), (-3, 9), (-9, 14), (-13, 5), (-6, -2), (-11, -9), (-2, -13), (7, -8), (13, -3)]
 VIDEO, NARROW, GRIP, SIDE, RIM = 480, 380, 20, 10, 16                              # usual width of the video, usual width without it, size of the corner handles, width of the sides that resize it, width of the edge of the video that resizes it (as in Firefox)
 STATE = os.path.expanduser("~/.config/music-overlay.json")
+LAST = os.path.expanduser("~/.local/share/music-overlay/last.json")                # the video that was in here last, to go on with
+NAME, ICON = "YouTube Pop-out", os.path.expanduser("~/.local/share/icons/music-overlay.svg")
 PLAYER, PATH = "org.mpris.MediaPlayer2.Player", "/org/mpris/MediaPlayer2"
 CSS = b"""
 #frame { background: rgba(20,20,22,.93); border: 1px solid rgba(255,255,255,.10); border-radius: 12px; } #box { padding: 10px 12px; }
@@ -37,6 +39,7 @@ CSS = b"""
 #hint { font-size: 9pt; padding: 3px 12px; border-radius: 6px; } #hint:hover { background: rgba(255,255,255,.06); } #hint.on, #hint.on:hover { background: rgba(255,255,255,.24); box-shadow: none; border-radius: 6px; }
 #mix { padding: 0 14px 16px 14px; } #small2 { color: #bbb; font-size: 9pt; } #preset { font-size: 9pt; padding: 2px 9px; background: rgba(255,255,255,.08); }
 #cover { background: #141416; } #next { color: #ddd; font-size: 9pt; } #pick { padding: 4px; border-radius: 8px; }
+#start { padding: 2px 14px 16px 14px; } #say { color: #eee; font-size: 11pt; } #go { font-size: 11pt; padding: 7px 14px; color: #fff; background: rgba(255,255,255,.16); } #go:hover { background: rgba(255,255,255,.28); }
 #title { color: #eee; font-weight: bold; } #small { color: #999; font-size: 9pt; }
 button { background: none; border: none; box-shadow: none; color: #ddd; padding: 3px 5px; min-width: 0; min-height: 0; border-radius: 99px; }
 button:hover { background: rgba(255,255,255,.12); } button:disabled image { opacity: .3; }
@@ -692,6 +695,25 @@ class Shortcuts:
         self.top.set_strv("custom-list", ids if "__dummy__" in self.top.get_strv("custom-list") else ids + ["__dummy__"]); Gio.Settings.sync()      # Cinnamon only looks again when this list changes; its own settings do the same
 
 def lit(button, on): c = button.get_style_context(); c.add_class("on") if on else c.remove_class("on")      # the look of a button that is switched on
+class Stand:
+    """The pop-out's place in the taskbar. The pop-out itself can't have one: it floats above full-screen programs because the window manager doesn't know it.
+    So this empty window has the name and the icon there, and always stays minimized: that way it never gets the keyboard when another window closes.
+    A click on the icon opens it; that is passed on to the pop-out, and it is minimized again, which gives the keyboard back."""
+    def __init__(self, app, clicked, closed):
+        w = self.win = Gtk.Window(title=NAME, decorated=False, app_paintable=True, default_width=1, default_height=1); app.add_window(w); self.at = None; self.clicked = clicked
+        w.set_icon_from_file(ICON) if os.path.exists(ICON) else w.set_icon_name("multimedia-player")
+        v = w.get_screen().get_rgba_visual(); v and w.set_visual(v); w.set_opacity(0); w.set_focus_on_map(False); w.stick()
+        w.connect("window-state-event", self.changed); w.connect("delete-event", lambda *_: closed() or True)
+    def changed(self, _w, e):
+        if e.changed_mask & Gdk.WindowState.ICONIFIED and not e.new_window_state & (Gdk.WindowState.ICONIFIED | Gdk.WindowState.WITHDRAWN): self.win.iconify(); self.clicked()
+    def show(self, x, y):
+        self.follow(x, y)
+        if not self.win.get_visible(): self.win.iconify(); self.win.show()
+    def follow(self, x, y):                                              # a taskbar can list only the windows of its own screen
+        if self.at != (x, y): self.at = (x, y); self.win.move(x, y)
+    def name(self, title): title = title or NAME; title != self.win.get_title() and self.win.set_title(title)
+    def hide(self): self.win.hide()
+
 class Overlay(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="io.github.mug_costanza.YouTubePopout")
@@ -703,15 +725,24 @@ class Overlay(Gtk.Application):
         Gtk.Application.do_startup(self)
         for name, what in (("Faster", lambda: self.faster(1)), ("Slower", lambda: self.faster(-1)), ("Captions", self.captions)):      # for shortcuts: "music-overlay do Faster"
             a = Gio.SimpleAction.new(name, None); a.connect("activate", lambda *_, what=what: (self.win or self.build(), self.refresh(), what())); self.add_action(a)
+        a = Gio.SimpleAction.new("Show", None); a.connect("activate", lambda *_: self.come()); self.add_action(a)
     def do_activate(self):
+        if self.win and self.win.get_visible(): self.close()
+        else: self.come()
+    def icon_clicked(self):
+        """The icon in the taskbar: shows the pop-out, and hides it when it is there. The second click of a double-click doesn't count."""
+        if not self.win.get_visible(): self.come()
+        elif GLib.get_monotonic_time() / 1e6 - self.came > 1: self.close()
+    def come(self):
         if not self.win: self.build()
-        if self.win.get_visible(): self.close()
-        else: self.refresh(); self.touched = self.shifted = self.active = GLib.get_monotonic_time() / 1e6; self.win.set_opacity(1); self.win.show(); self.place(); GLib.timeout_add(500, self.tick)
+        if self.win.get_visible(): self.touch(); self.win.set_opacity(1); self.win.get_window().raise_(); return
+        self.came = GLib.get_monotonic_time() / 1e6; self.touched = self.shifted = self.active = GLib.get_monotonic_time() / 1e6; self.win.set_opacity(1); self.win.show(); self.place(); self.stand.show(*map(int, self.home)); GLib.timeout_add(500, self.tick)
 
     def build(self):
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION); self.hold_app = self.hold_open(); Link.news = lambda: GLib.idle_add(self.heard_page)
         css = Gtk.CssProvider(); css.load_from_data(CSS)
         w = self.win = Gtk.Window(type=Gtk.WindowType.POPUP, title="music-overlay"); self.add_window(w)
+        self.stand = Stand(self, self.icon_clicked, self.leave)
         w.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION); w.set_keep_above(True); w.set_accept_focus(False); w.set_app_paintable(True); w.set_default_size(380, -1); w.stick()
         Gtk.StyleContext.add_provider_for_screen(w.get_screen(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
         v = w.get_screen().get_rgba_visual(); v and w.set_visual(v)
@@ -750,14 +781,14 @@ class Overlay(Gtk.Application):
         self.cc = Gtk.Button(image=Gtk.Image.new_from_pixbuf(icon("cc", 20)), always_show_image=True, valign=Gtk.Align.CENTER); self.cc.set_can_focus(False); self.cc.set_tooltip_text("Captions on or off, for videos that have them"); self.cc.connect("clicked", self.captions); row.pack_start(self.cc, False, False, 0)
         def btn(name, cb, size=24):
             b = Gtk.Button(image=Gtk.Image.new_from_pixbuf(icon(name, size)), always_show_image=True, valign=Gtk.Align.CENTER); b.set_can_focus(False); b.connect("clicked", cb); row.pack_end(b, False, False, 0); return b
-        btn("close", lambda *_: self.close(), 20)
+        btn("close", lambda *_: self.leave(), 20)
         self.next = btn("next", lambda *_: self.go_on())
         self.fwd = btn("fwd", lambda *_: self.jump(10)); self.fwd.set_tooltip_text("Forward 10 seconds")
         self.play = btn("pause", lambda *_: self.call("PlayPause"), 28); self.faces = {k: icon(k, 28) for k in ("play", "pause")}
         self.back = btn("back", lambda *_: self.jump(-10)); self.back.set_tooltip_text("Back 10 seconds")
         self.prev = btn("prev", lambda *_: press(self.bus, "Previous", self.name))
         self.tip = Gtk.Label(name="small", xalign=0, wrap=True, max_width_chars=40, margin_start=14, margin_end=14, margin_bottom=12, no_show_all=True); frame.pack_start(self.tip, False, False, 0)
-        self.build_speeds(frame); self.build_find(frame); self.build_mixer(frame); self.build_after(frame); self.build_keys(frame)
+        self.build_start(frame); self.build_speeds(frame); self.build_find(frame); self.build_mixer(frame); self.build_after(frame); self.build_keys(frame)
         for b, part in ((self.finder, self.find), (self.eq, self.panel), (self.pip, self.video), (self.nexts, self.after_box), (self.keyer, self.keys_box)): part.connect("notify::visible", lambda p, _, b=b: lit(b, p.get_visible()))    # lit while its part is open, however it closes
         self.grid = Gtk.Grid(column_homogeneous=True, column_spacing=4, row_spacing=2, margin_start=8, margin_end=8, margin_bottom=16, no_show_all=True); frame.pack_start(self.grid, False, False, 0)
         frame.show_all()
@@ -792,6 +823,36 @@ class Overlay(Gtk.Application):
         a = self.video.get_allocation(); l = self.win.create_pango_layout(self.words_now); f = Pango.FontDescription("Roboto,Ubuntu,sans-serif"); f.set_absolute_size(max(11, a.height / 17) * Pango.SCALE); l.set_font_description(f); l.set_width(int(a.width * .9) * Pango.SCALE); l.set_wrap(Pango.WrapMode.WORD_CHAR); l.set_alignment(Pango.Alignment.CENTER)
         c.save(); c.rectangle(a.x, a.y, a.width, a.height); c.clip(); y = a.y + a.height * .95 - l.get_pixel_size()[1]; r = l.get_pixel_extents()[1]; x = a.x + a.width * .05
         c.set_source_rgba(.03, .03, .03, .75); c.rectangle(x + r.x - 5, y - 2, r.width + 10, r.height + 4); c.fill(); c.set_source_rgb(1, 1, 1); c.move_to(x, y); PangoCairo.show_layout(c, l); c.restore()
+
+    # --- nothing to control: how to get a video in here, and the last one again
+    def build_start(self, frame):
+        p = self.start = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, name="start", no_show_all=True); frame.pack_start(p, False, False, 0)
+        self.how = Gtk.Label(name="say", xalign=0, wrap=True, max_width_chars=38); p.add(self.how); self.how.show()
+        def go(text, what): b = Gtk.Button(label=text, name="go"); b.get_child().set_ellipsize(Pango.EllipsizeMode.END); b.get_child().set_max_width_chars(36); b.set_can_focus(False); b.connect("clicked", what); p.add(b); return b
+        self.resume = go("", lambda *_: self.start_page(f"https://www.youtube.com/watch?v={self.latest['id']}&t={self.latest['at']}s")); go("Open YouTube", lambda *_: self.start_page("https://www.youtube.com/")).show()
+        self.opening = 0; self.latest = None
+        try:
+            v = json.load(open(LAST))
+            if re.fullmatch(r"[\w-]{11}", v["id"]): self.latest = {"id": v["id"], "title": str(v["title"]), "at": int(v["at"])}
+        except (OSError, ValueError, KeyError, TypeError): pass
+    def start_page(self, url):
+        self.touch(); self.opening = 40; self.show_start(True)             # twenty seconds
+        threading.Thread(target=lambda: self.safely(lambda: open_page(default_browser(), url)), daemon=True).start()
+    def show_start(self, on):
+        on = on and not self.offered and not self.picking and not self.find.get_visible(); self.opening = max(0, self.opening - 1) if on else 0
+        if on:
+            self.how.set_text("Your browser is opening\u2026" if self.opening else "Play a video on YouTube, and it shows up here.")
+            if self.latest: self.resume.set_label("Go on with \u201c" + self.latest["title"] + "\u201d"); self.resume.show()
+        if on != self.start.get_visible(): self.start.set_visible(on); self.shrink()
+    def remember(self, m, pos):
+        """Keep which video this is and how far it is: at once for a new one, then every half minute."""
+        v = video_id(m.get("xesam:url", "")); length = m.get("mpris:length", 0)
+        if not v or not length: return
+        at = pos // 1000000; at = 0 if at > length / 1e6 - 10 else at; old = self.latest
+        if old and old["id"] == v and abs(old["at"] - at) < 30: return
+        self.latest = {"id": v, "title": m.get("xesam:title") or "the last video", "at": at}
+        try: os.makedirs(os.path.dirname(LAST), exist_ok=True); json.dump(self.latest, open(LAST, "w"))
+        except OSError: pass
 
     # --- searching YouTube
     def build_find(self, frame):
@@ -1325,6 +1386,7 @@ class Overlay(Gtk.Application):
         b = kind(self.name); page = self.page
         if isinstance(b, int) and page and page.state: self.do_later(lambda: page_pip(b, False))      # closed by its window, it would pause
         else: run("wmctrl", "-ic", hex(self.pic.get_xid()))
+    def leave(self): self.close(); self.stand.hide()                      # its ×, or Close in the taskbar: gone from there too, until it is opened again
     def close(self):                                                     # hiding the overlay puts the video back in its tab
         self.show_find(False); self.dragging = False; self.sizing and self.end_sizing()
         if self.pic: self.close_picture(); self.undock()
@@ -1348,11 +1410,11 @@ class Overlay(Gtk.Application):
             p = r[0]; score = (p.get("PlaybackStatus") == "Playing", "list=" in str(p.get("Metadata", {}).get("xesam:url", "")), n == self.name)
             if best is None or score > best[0]: best = (score, n, p)
         if not best or best[2].get("PlaybackStatus") == "Stopped":
-            self.name = self.page = None; self.meta = {}; self.heard_page(); self.title.set_text("Nothing is playing"); self.artist.set_text("Start a playlist on YouTube"); self.time.set_text(""); self.cover(None); p = {}
+            self.name = self.page = None; self.meta = {}; self.heard_page(); self.title.set_text("Nothing is playing"); self.artist.set_text(""); self.stand.name(""); self.time.set_text(""); self.cover(None); p = {}
             for b in (self.prev, self.back, self.play, self.fwd, self.next, self.bar, self.tab, self.pip, self.speed, self.cc): b.set_sensitive(False)
-            self.playing = False; self.heard([]); self.watch_end({})
+            self.playing = False; self.heard([]); self.watch_end({}); self.show_start(True)
             return True
-        _, self.name, p = best; web = kind(self.name); p["Metadata"] = with_page(self.name, p.get("Metadata", {})); self.page = Link.to(web) if isinstance(web, int) else None; self.watch_end(p)
+        self.show_start(False); _, self.name, p = best; web = kind(self.name); p["Metadata"] = with_page(self.name, p.get("Metadata", {})); self.page = Link.to(web) if isinstance(web, int) else None; self.watch_end(p)
         if self.name != self.mixed: self.mixed = self.name; any(self.mix[k] for k, _ in BANDS) and self.push_mix()   # a browser that just appeared gets the mix too
         m = self.meta = p.get("Metadata", {})
         for b in (self.tab, self.pip): b.set_sensitive(bool(web))
@@ -1360,7 +1422,7 @@ class Overlay(Gtk.Application):
         s = self.now(); self.heard_page(); lit(self.cc, bool(s and s["captions"])); s and self.cc.set_sensitive(s["captions"] is not None)
         if self.noted: self.noted -= 1; self.noted or self.open_panel(self.tip, False)
         self.title.set_text(m.get("xesam:title") or "Unknown"); self.artist.set_text(", ".join(m.get("xesam:artist") or []).replace(" - Topic", "")); self.cover(m.get("mpris:artUrl"))
-        length, pos = m.get("mpris:length", 0), p.get("Position", 0)
+        length, pos = m.get("mpris:length", 0), p.get("Position", 0); self.stand.name(m.get("xesam:title")); self.remember(m, pos)
         self.play.set_sensitive(True); self.prev.set_sensitive(bool(p.get("CanGoPrevious") or length and p.get("CanSeek"))); self.next.set_sensitive(bool(p.get("CanGoNext") or s and s["canNext"])); [b.set_sensitive(bool(length and p.get("CanSeek"))) for b in (self.bar, self.back, self.fwd)]
         self.play.get_image().set_from_pixbuf(self.faces["pause" if p.get("PlaybackStatus") == "Playing" else "play"])
         self.playing = p.get("PlaybackStatus") == "Playing"; self.watch_rate(pos); self.listen()
@@ -1434,7 +1496,7 @@ class Overlay(Gtk.Application):
     def tick(self):
         if not self.win.get_visible(): return False
         if not (self.dragging or self.sizing): self.refresh()             # asking the players can take a while, and the drag would stop for it
-        self.win.get_window().raise_()
+        self.win.get_window().raise_(); self.stand.follow(*map(int, self.home))
         if (self.dragging or self.sizing) and not self.held(): self.drop()      # the button was let go without this window hearing of it
         return self.protect()
     def held(self): return self.win.get_window().get_device_position(Gdk.Display.get_default().get_default_seat().get_pointer())[3] & Gdk.ModifierType.BUTTON1_MASK
@@ -1479,6 +1541,18 @@ class Overlay(Gtk.Application):
                 self.origin = None; self.home = (p[0] - SHIFTS[self.step][0], p[1] - SHIFTS[self.step][1]); self.save()
         self.dragging = False; self.lower(); self.pressed = None           # a click on the picture does nothing: only the button and the keys pause
 
+def replace_older():
+    """After an update the one from before may still be running, and would answer in the new one's place, or next to it: end it."""
+    me = os.path.realpath(__file__); new = os.stat(me).st_mtime; now = time.time(); up = float(open("/proc/uptime").read().split()[0])
+    for d in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if int(d) == os.getpid() or os.stat(f"/proc/{d}").st_uid != os.getuid(): continue
+            a = open(f"/proc/{d}/cmdline").read().split("\0")[:-1]
+            if len(a) < 2 or not os.path.basename(a[0]).startswith("python3") or a[2:] not in ([], ["show"]) or os.path.realpath(a[1]) != me: continue
+            began = now - up + int(open(f"/proc/{d}/stat").read().rsplit(")", 1)[1].split()[19]) / os.sysconf("SC_CLK_TCK")
+            if began < new - 1: os.kill(int(d), 15); wait(lambda: not os.path.exists(f"/proc/{d}") or not open(f"/proc/{d}/cmdline").read(), 2)
+        except (OSError, ValueError, IndexError): pass
+
 if len(sys.argv) == 3 and sys.argv[1] == "skip": jump(Gio.bus_get_sync(Gio.BusType.SESSION), None, int(sys.argv[2]))
 elif len(sys.argv) == 3 and sys.argv[1] == "do" and sys.argv[2] in ("PlayPause", "Next", "Previous"): press(Gio.bus_get_sync(Gio.BusType.SESSION), sys.argv[2])
 elif len(sys.argv) == 3 and sys.argv[1] == "do" and sys.argv[2] in ("Faster", "Slower", "Captions"):      # the running overlay knows the speed
@@ -1487,4 +1561,7 @@ elif len(sys.argv) == 3 and sys.argv[1] == "do" and sys.argv[2] in ("Faster", "S
 elif len(sys.argv) == 2 and sys.argv[1] in ("tab", "pip"):
     bus = Gio.bus_get_sync(Gio.BusType.SESSION); n = browser_of(bus); sys.exit(not (n and (go_to_tab if sys.argv[1] == "tab" else toggle_pip)(bus, n)))
 elif sys.argv[1:] == ["mix"]: sys.exit(not send_mix(saved_mix(), 12))
-else: Overlay().run(sys.argv[:1])
+else:
+    replace_older(); app = Overlay(); app.register(None)
+    if app.get_is_remote() and sys.argv[1:] == ["show"]: app.activate_action("Show", None); Gio.bus_get_sync(Gio.BusType.SESSION).flush_sync(None)
+    else: app.run(sys.argv[:1])
