@@ -1354,7 +1354,8 @@ class Overlay(Gtk.Application):
     def end_sizing(self):
         x, y, W, H = self.sizing["at"]; self.measure(self.sizing["now"]); self.sizing = None; self.home = (x - SHIFTS[self.step][0], y - SHIFTS[self.step][1])
         self.win.get_window().move_resize(x, y, W, H); self.win.resize(1, 1); self.win.check_resize(); self.settle()
-    def save(self): at = self.origin or self.wanted(); json.dump({"x": at[0], "y": at[1], **self.sizes, "mix": self.mix, "after": self.after}, open(STATE, "w"))
+    def save(self):                                                      # never half written
+        at = self.origin or self.wanted(); f = open(STATE + ".new", "w"); json.dump({"x": at[0], "y": at[1], **self.sizes, "mix": self.mix, "after": self.after}, f); f.close(); os.replace(STATE + ".new", STATE)
     def cut(self, _w, c):                                                # make the gap see-through; the video window is right behind it
         if self.ghost and not self.cover_box.get_visible(): a = self.video.get_allocation(); self.ghost.paint(c, a.x, a.y, a.width, a.height)
         elif self.pic and not self.cover_box.get_visible(): a = self.video.get_allocation(); c.set_operator(cairo.OPERATOR_CLEAR); c.rectangle(a.x, a.y, a.width, a.height); c.fill(); c.set_operator(cairo.OPERATOR_OVER)
