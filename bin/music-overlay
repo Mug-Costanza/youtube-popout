@@ -975,8 +975,8 @@ class Overlay(Gtk.Application):
         if any(k in new for k, _ in BANDS): self.push_mix()
     def push_mix(self):
         """Apply the values in the background; while that runs, only the newest ones wait. Nothing is turned down for a boost: the limiter at the end of the filter catches what would distort."""
-        if self.mixing: self.again = True; return
-        self.mixing = True; self.again = False; mix = dict(self.mix); app = (kind(self.name) or self.name.split(".")[3].lower()) if self.name else None
+        if self.mixing: self.remix = True; return
+        self.mixing = True; self.remix = False; mix = dict(self.mix); app = (kind(self.name) or self.name.split(".")[3].lower()) if self.name else None
         def work():
             through = any(mix[k] for k, _ in BANDS)
             if through and not send_mix(mix): run("systemctl", "--user", "start", UNIT); send_mix(mix, 12)
@@ -984,7 +984,7 @@ class Overlay(Gtk.Application):
             if app: route(app, through)
         def end():
             self.mixing = False
-            if self.again: self.push_mix()
+            if self.remix: self.push_mix()
             else: self.save()
         threading.Thread(target=lambda: (self.safely(work), GLib.idle_add(end)), daemon=True).start()
 
