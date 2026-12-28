@@ -21,6 +21,7 @@ A small always-on-top player that floats over everything and controls the video 
 - **Mixer**: sub, bass, mids, voices, treble, balance, reverb, lo-fi
 - **Background sounds**: two at once (rain, ocean, coffee shop, white noise...), with or without music
 - **Keyboard shortcuts** you can see and change in the pop-out (Cinnamon)
+- **In the menu and the taskbar**, like any other program: a click on its icon brings it up, another click hides it. With nothing playing, it offers to open YouTube or to go on with your last video
 - **Kind to OLED screens**: it dims, shifts and hides itself to protect them
 
 Without the video, only the controls stay:
@@ -76,14 +77,14 @@ cd youtube-popout
    | **Chrome**, Edge, Chromium, Vivaldi, Opera | Open `chrome://extensions`, switch on **Developer mode**, press **Load unpacked**, press `Ctrl+L`, paste `~/.local/share/music-overlay/extension`, and press Enter |
 
 2. Open **YouTube Pop-out** from the menu and play a video.
-3. Press the keyboard button in the pop-out to give it a shortcut for hiding and showing it.
+3. To keep its icon in the taskbar, right-click it there and choose **Pin to panel**. The keyboard button in the pop-out also gives it a shortcut for hiding and showing it.
 
 ### Needs, update, remove
 
 | | |
 |---|---|
 | **Needs** | `python3-gi`, `python3-gi-cairo`, `gir1.2-gtk-3.0`, `wmctrl`, `x11-utils`, `pulseaudio-utils`, `pipewire-bin`, `g++`, `libpulse-dev`, `libsndfile1`; the installer offers to install them |
-| **Update** | `git pull`, then `./install.sh` again, or open a newer setup file. Then close the pop-out with its × and open it again |
+| **Update** | `git pull`, then `./install.sh` again, or open a newer setup file. Then open the pop-out from the menu once: the new one takes the place of the one that is running |
 | **Remove** | `./uninstall.sh`; with `--all` also its settings. Without the source: `./YouTubePopout-Setup --unpack popout`, then `popout/uninstall.sh` |
 
 ## If it doesn't work
@@ -120,6 +121,7 @@ The keyboard button in the pop-out lists its shortcuts and changes them (Cinnamo
 | Command | |
 |---|---|
 | `music-overlay` | Show or hide the pop-out |
+| `music-overlay show` | Show it, if it isn't there already |
 | `music-overlay do PlayPause` | Play or pause |
 | `music-overlay skip 10`, `music-overlay skip -10` | Jump 10 seconds forward or back |
 | `music-overlay tab` | Show the browser tab that is playing |
