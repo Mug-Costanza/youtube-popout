@@ -6,7 +6,7 @@
 
 A small always-on-top player that floats over everything and controls the video or song playing in your browser. For Windows and Linux.
 
-### [⬇ Download for Windows](https://github.com/Mug-Costanza/youtube-popout/releases/latest/download/YouTube-Pop-out-windows-setup.exe) &nbsp;·&nbsp; [⬇ Download for Linux](https://github.com/Mug-Costanza/youtube-popout/releases/latest/download/YouTubePopout-Setup)
+### [⬇ Download for Windows](https://github.com/Mug-Costanza/youtube-popout/releases/latest/download/YouTube-Pop-out-windows-setup.exe) &nbsp;·&nbsp; [⬇ Download for Linux](https://github.com/Mug-Costanza/youtube-popout/releases/download/v1.0.0/YouTubePopout-Setup)
 
 [Install](#install) · [Features](#features) · [Chrome and Brave](#chrome-brave-and-other-chromium-browsers) · [Shortcuts](#shortcuts) · [If it doesn't work](#if-it-doesnt-work) · [Sounds](#sounds)
 
@@ -70,7 +70,7 @@ For Linux Mint, or another Debian or Ubuntu system, with X11, PipeWire, and Fire
 
 #### With the setup file
 
-1. **[Download for Linux](https://github.com/Mug-Costanza/youtube-popout/releases/latest/download/YouTubePopout-Setup)** (69 MB, most of it sounds). `./make-setup.sh` makes the same file from the source.
+1. **[Download for Linux](https://github.com/Mug-Costanza/youtube-popout/releases/download/v1.0.0/YouTubePopout-Setup)** (69 MB, most of it sounds). `./make-setup.sh` makes the same file from the source.
 2. Right-click it, Properties, Permissions, and allow it to run as a program. A download loses that permission; a copy on a USB stick may too.
 3. Double-click it and choose Run. If something is missing, it asks before installing that, and your password is needed only then.
 
