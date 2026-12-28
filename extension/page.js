@@ -32,6 +32,7 @@
   }
 
   function tell(force) {
+    if (!chrome.runtime?.id) return;                                        // the extension was updated or switched off: this copy of it can't reach anyone anymore
     const s = look(), now = Date.now(), {time, ...rest} = s ?? {}, same = JSON.stringify(rest);
     if (!force && same === told && (now - at < 900 || !s?.playing)) return;
     told = same; at = now; send({type: "state", state: s});
@@ -42,7 +43,7 @@
   function connect() {
     port = chrome.runtime.connect({name: "page"});
     port.onMessage.addListener(m => act(m));
-    port.onDisconnect.addListener(() => { void chrome.runtime.lastError; port = null; setTimeout(() => chrome.runtime?.id && tell(true), 1000); });
+    port.onDisconnect.addListener(() => { void chrome.runtime.lastError; port = null; setTimeout(tell, 1000, true); });
   }
 
   // --- things a browser only allows right after a real key press
