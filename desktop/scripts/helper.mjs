@@ -54,7 +54,8 @@ export function buildHelper() {
   if (/ADDR64/.test(execFileSync('objdump', ['-r', object], { encoding: 'utf8' }))) throw new Error('helper.c needs relocations');
   fs.writeFileSync(list, imports(names));
   execFileSync('clang', [target, '-c', list, '-o', listed], { stdio: 'inherit' });
-  execFileSync('ld', ['-m', 'i386pep', '--subsystem', 'console:10.0', '-e', 'start', '-s', '--no-insert-timestamp', '--dynamicbase', '--nxcompat', '--high-entropy-va', '-o', helper, object, listed], { stdio: 'inherit' });
+  // 6.0, not 10.0: Windows 10 itself refuses to start a program that asks for subsystem 10.0 (error 0xC000007B); Wine doesn't mind
+  execFileSync('ld', ['-m', 'i386pep', '--subsystem', 'console:6.0', '-e', 'start', '-s', '--no-insert-timestamp', '--dynamicbase', '--nxcompat', '--high-entropy-va', '-o', helper, object, listed], { stdio: 'inherit' });
   for (const f of [object, list, listed]) fs.rmSync(f);
   enter(helper);
   return helper;
