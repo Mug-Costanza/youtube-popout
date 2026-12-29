@@ -175,12 +175,14 @@ function press(title, n) {
   helper.key(title, real);
 }
 let opening = 0; // until then the browser is on its way
+const GUIDED = ['chrome', 'brave', 'edge']; // the browsers whose Extensions page the app opens itself
+let chosen = null; // the one being connected, until it is
 /** A page in the browser that has the extension, or else in the one that opens links. */
 async function openPage(url) {
   opening = Date.now() + 20000;
   setTimeout(show, 20100);
   show();
-  const program = windows ? await programOf(settings.browser) : null;
+  const program = windows ? await programOf(chosen ?? settings.browser) : null;
   if (!program) { shell.openExternal(url).catch((e) => { console.error('page not opened:', e.message); opening = 0; show(); }); return; }
   const p = spawn(program, [url], { detached: true, stdio: 'ignore' });
   p.on('error', (e) => { console.error('browser not started:', e.message); shell.openExternal(url).catch(() => {}); });
@@ -415,7 +417,27 @@ const CALLS = {
     try { fs.mkdirSync(mySounds(), { recursive: true }); } catch { return "Couldn't create the folder"; }
     return shell.openPath(mySounds());
   },
-  extension: (what) => { if (placed && what === 'copy') clipboard.writeText(placed.extension); if (placed && what === 'show') shell.openPath(placed.folder); },
+  /** For connecting a browser: 'browsers' lists the ones found here, 'page' opens the Extensions page of one and copies the folder's address. */
+  async extension(what, browser) {
+    if (what === 'browsers') {
+      const found = [];
+      if (windows && placed) for (const b of GUIDED) if (await programOf(b)) found.push(b);
+      return found;
+    }
+    if (!placed) return false;
+    if (what === 'copy') clipboard.writeText(placed.extension);
+    if (what === 'show') shell.openPath(placed.folder);
+    if (what !== 'page' || !GUIDED.includes(browser)) return true;
+    touch();
+    const program = windows ? await programOf(browser) : null;
+    if (!program) return false;
+    chosen = browser;
+    clipboard.writeText(placed.extension);
+    const p = spawn(program, ['chrome://extensions/'], { detached: true, stdio: 'ignore' }); // every one of them knows the page by this name too
+    p.on('error', (e) => console.error('extensions page not opened:', e.message));
+    p.unref();
+    return true;
+  },
   open: (what) => { touch(); if (what === 'last' && last) openPage(lastVideo.url(last)); if (what === 'youtube') openPage('https://www.youtube.com/'); },
   log: () => shell.showItemInFolder(path.join(app.getPath('userData'), 'log.txt')),
   panel(height) {
@@ -510,7 +532,7 @@ else if (command) { console.error(`${NAME} is not open`); app.exit(1); } else {
     link = new Link({ folder: app.getPath('userData'), windows });
     mix();
     let had = 0;
-    link.on('change', () => { if (link.count !== had) { had = link.count; log('browsers connected:', had); } });
+    link.on('change', () => { if (link.count !== had) { had = link.count; if (had) chosen = null; log('browsers connected:', had); } });
     link.on('change', () => { const browser = link.current?.browser; if (link.count && (!settings.connected || settings.browser !== browser)) change({ connected: true, browser }); show(); });
     link.on('key', press);
     helper.on('picture', show);
