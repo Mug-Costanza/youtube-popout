@@ -8,7 +8,7 @@ A small always-on-top player that floats over everything and controls the video 
 
 ### [⬇ Download for Windows](https://github.com/Mug-Costanza/youtube-popout/releases/latest/download/YouTube-Pop-out-windows-setup.exe) &nbsp;·&nbsp; [⬇ Download for Linux](https://github.com/Mug-Costanza/youtube-popout/releases/download/v1.0.0/YouTubePopout-Setup)
 
-[Install](#install) · [Features](#features) · [Chrome and Brave](#chrome-brave-and-other-chromium-browsers) · [Shortcuts](#shortcuts) · [If it doesn't work](#if-it-doesnt-work) · [Sounds](#sounds)
+[Install](#install) · [Features](#features) · [Chrome and Brave](#chrome-brave-and-other-chromium-browsers) · [Shortcuts](#shortcuts) · [If it doesn't work](#if-it-doesnt-work) · [Sounds](#sounds) · [Made with AI](#made-with-ai)
 
 <img src="docs/main.webp" width="630" alt="The pop-out: a video with the title, a volume slider, a position bar and the playback buttons below it">
 
@@ -154,6 +154,12 @@ player itself, and you can add your own files in `~/Music/Background sounds` (og
 
 The recordings come from radio aporee on archive.org and are public domain or [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 `sounds/CREDITS.txt` names the author, source, license and edits for each one; keep it with the recordings if you share them.
+
+## Made with AI
+
+Most of the code and the text of this project, this page included, was written with [Claude](https://claude.com), an AI model made by Anthropic. The author decided what it should do, and tried it on Linux Mint and on Windows 10. The commits that Claude worked on name it as a co-author.
+
+The background recordings, the pictures on this page and YouTube itself are not made by AI. If something doesn't work or looks wrong, please open an issue.
 
 ## The other version
 

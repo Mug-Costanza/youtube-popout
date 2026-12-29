@@ -66,3 +66,5 @@ Needs Node 22 or newer, and for the helper clang and binutils.
 `debug/` runs the source on Windows without Node or anything else installed; `debug/Debugging.txt` explains it. That needs a folder with `Run from source.bat`, `Debug program` (from `build:debug`) and `Source code` (this repository) side by side.
 
 `native/helper.c` is the helper, `src/main` the app, `src/ui` its window, `../extension` the browser extension (shared with the Linux version) with a description of its messages.
+
+This project was written with the help of AI: see [Made with AI](../README.md#made-with-ai).
