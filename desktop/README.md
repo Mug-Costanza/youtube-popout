@@ -18,10 +18,10 @@ What the Linux version has and this one doesn't: the mixer for other sites in th
 
 1. Open `YouTube-Pop-out-…-windows-setup.exe`, or the `portable` file to use it without installing. The files aren't signed by a company, so Windows may say **Windows protected your PC**: click **More info**, then **Run anyway**.
 2. The window shows the steps for the browser. They are needed once in each browser:
-   1. Open `chrome://extensions` (Brave: `brave://extensions`, Edge: `edge://extensions`).
+   1. In the pop-out, click **Connect Chrome** (or Brave, or Edge). The pop-out opens the browser's Extensions page and copies the folder's address.
    2. Switch on **Developer mode**.
-   3. In the pop-out, click **Copy the address**. In the browser click **Load unpacked**, paste the address into the bar at the top, press Enter and click **Select Folder**.
-   4. Play a video on YouTube. Reload its tab if it was open already.
+   3. Click **Load unpacked**, paste into the box beside **Folder:** and click **Select Folder**.
+   4. Play a video on YouTube. Reload its tab if it was open already. The pop-out says when the browser is connected.
 
 The browser may remind you about "developer mode extensions" when it starts; keep the extension switched on. Don't delete the folder: the browser reads the extension from there. A newer version of the app updates it, and the browser takes it over when it restarts.
 

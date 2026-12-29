@@ -48,14 +48,68 @@
   <div id="speed-panel" class="chips" role="group" aria-label="Playback speed" hidden></div>
   <div id="mixer-panel" hidden></div>
   <div id="connect-panel" hidden>
-    <h2>Connect your browser (once)</h2>
-    <ol>
-      <li>Type <b>chrome://extensions</b> in Chrome's address bar, or <b>brave://extensions</b> in Brave's, <b>edge://extensions</b> in Edge's.</li>
-      <li>Switch on <b>Developer mode</b>.</li>
-      <li>Click <b>Load unpacked</b>, paste the folder's address into the bar at the top, press Enter and click <b>Select Folder</b>. <button class="chip" id="copy">Copy the address</button> <button class="chip" id="reveal">Show the folder</button></li>
-      <li>Play a video on YouTube. If its tab was open already, reload it.</li>
-    </ol>
-    <p class="dim">In Firefox: type <b>about:debugging</b>, click <b>This Firefox</b>, <b>Load Temporary Add-on</b> and pick <b>manifest.json</b> in the folder <b>extension for Firefox</b>, which <b>Show the folder</b> leads to. Firefox forgets it when it closes.</p>
+    <div data-step="pick">
+      <h2>Connect your browser</h2>
+      <p>You do this once. It takes about a minute, and every step is shown here.</p>
+      <p id="pick-how">Click the browser you watch YouTube in:</p>
+      <div id="browsers"></div>
+      <p class="middle"><button class="chip" data-go="other">Another browser, or Firefox</button></p>
+    </div>
+    <div data-step="1">
+      <p class="count">Step 1 of 3</p>
+      <h2>Switch on Developer mode</h2>
+      <p>A page named <b>Extensions</b> opened in <span data-say="name">your browser</span>. Look <span data-say="switch">in its top right corner</span> and click the switch beside <b>Developer mode</b>. If it is on already, leave it.</p>
+      <div class="shot" aria-hidden="true"><span class="grow">Extensions</span><span>Developer mode</span><span class="switch here"></span></div>
+      <p class="dim">Is this window in the way? Drag it aside.</p>
+      <p class="dim">No such page? <button class="chip" id="reopen">Open it again</button></p>
+      <p class="dim">Or type <b>chrome://extensions</b> into the browser's address bar and press Enter.</p>
+      <div class="nav"><button class="chip" data-go="pick">Back</button><button class="big" data-go="2">Done. Next step</button></div>
+    </div>
+    <div data-step="2">
+      <p class="count">Step 2 of 3</p>
+      <h2>Click “Load unpacked”</h2>
+      <p>New buttons appeared on that page, <span data-say="load">near the top left</span>. Click <b>Load unpacked</b>.</p>
+      <div class="shot" aria-hidden="true"><span class="pill here">Load unpacked</span><span class="pill">Pack extension</span><span class="pill">Update</span></div>
+      <p class="dim">A window for choosing a folder opens.</p>
+      <div class="nav"><button class="chip" data-go="1">Back</button><button class="big" data-go="3">Done. Next step</button></div>
+    </div>
+    <div data-step="3">
+      <p class="count">Step 3 of 3</p>
+      <h2>Paste, then click “Select Folder”</h2>
+      <p>The folder's address is copied for you already. In the window that opened:</p>
+      <ol>
+        <li>Right-click the box beside <b>Folder:</b> at the bottom, and click <b>Paste</b>.</li>
+        <li>Click <b>Select Folder</b>.</li>
+      </ol>
+      <div class="shot" aria-hidden="true"><span>Folder:</span><span class="box grow here">…\browser\extension</span><span class="pill here">Select Folder</span></div>
+      <p class="dim needs-folder">Paste gives something else? <button class="chip copy">Copy the address again</button></p>
+      <div class="nav"><button class="chip" data-go="2">Back</button><button class="big" data-go="4">Done</button></div>
+    </div>
+    <div data-step="4">
+      <h2>Now open YouTube</h2>
+      <p>Play any video. If YouTube was open already, load its page again: the round arrow at the top left of the browser.</p>
+      <button class="big" id="setup-youtube">Open YouTube</button>
+      <p class="dim" role="status">Waiting for your browser… This window says so as soon as it is connected.</p>
+      <p class="dim">Nothing after a minute? Go back and check each step, or close the browser completely and open it again.</p>
+      <div class="nav"><button class="chip" data-go="3">Back</button></div>
+    </div>
+    <div data-step="done">
+      <h2 class="good" role="status">Your browser is connected</h2>
+      <p>That was all. Play a video on YouTube, and it shows up here.</p>
+      <button class="big" id="done-youtube">Open YouTube</button>
+      <p class="middle"><button class="chip" id="finish">Close these steps</button></p>
+    </div>
+    <div data-step="other">
+      <h2>Connect another browser</h2>
+      <ol>
+        <li>Type <b>chrome://extensions</b> into the browser's address bar and press Enter.</li>
+        <li>Switch on <b>Developer mode</b>.</li>
+        <li>Click <b>Load unpacked</b>, paste the folder's address into the box beside <b>Folder:</b>, and click <b>Select Folder</b>. <button class="chip copy needs-folder">Copy the address</button> <button class="chip needs-folder" id="reveal">Show the folder</button></li>
+        <li>Play a video on YouTube. If its tab was open already, reload it.</li>
+      </ol>
+      <p class="dim">In Firefox: type <b>about:debugging</b>, click <b>This Firefox</b>, <b>Load Temporary Add-on</b> and pick <b>manifest.json</b> in the folder <b>extension for Firefox</b>, which <b>Show the folder</b> leads to. Firefox forgets it when it closes.</p>
+      <div class="nav" id="other-back"><button class="chip" data-go="pick">Back</button></div>
+    </div>
   </div>
   <div id="more-panel" hidden>
     <button class="chip" id="again" data-do="again" hidden>Show the suggestions again</button>

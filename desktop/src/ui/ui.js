@@ -77,7 +77,7 @@ function show(s) {
   backgroundSounds();
   showStart();
   if (!s.connected && settings && !settings.connected && settings.steps !== false) { settings.steps = false; if (!open) toggle('connect'); }
-  if (s.connected && !before.connected && open === 'connect') toggle(null);
+  if (s.connected && !before.connected && open === 'connect') go('done');
   if (before.id !== s.id && s.id && open === 'search' && picked) { picked = false; toggle(null); }
 }
 // Nothing to control: how to get a video in here, and the last one again. Only after a moment, because between two pages there is no video either
@@ -140,6 +140,7 @@ function toggle(name) {
   open = name === open ? null : name;
   for (const [k, id] of Object.entries(PANELS)) { $(id).hidden = k !== open; $(k).setAttribute('aria-expanded', String(k === open)); }
   showStart();
+  if (open === 'connect') go('pick');
   if (open === 'mixer') ownSounds();
   if (open === 'search') { call('warm'); $('words').value = ''; stopHints(); results([]); $('note').textContent = ''; $('words').focus(); } else document.activeElement?.blur();
 }
@@ -247,13 +248,49 @@ for (const [value, name] of [['both', 'Always'], ['pip', 'Only when I use pictur
   b.addEventListener('click', () => set({ after: value }));
   $('after').append(b);
 }
-for (const [id, what] of [['copy', 'copy'], ['reveal', 'show']]) $(id).addEventListener('click', () => { call('extension', what); if (what === 'copy') $('copy').textContent = 'Copied'; });
+// --- connecting a browser: one step at a time, and the app does what it can itself
+const BROWSER = { // where each browser has the switch and the button
+  chrome: { name: 'Chrome', switch: 'in its top right corner', load: 'near the top left' },
+  brave: { name: 'Brave', switch: 'in its top right corner', load: 'near the top left' },
+  edge: { name: 'Edge', switch: 'on its left side, near the bottom', load: 'near the top right' },
+};
+let installed = null; // the browsers found on this computer, once known
+let connecting = null;
+function go(to) {
+  const step = to === 'pick' && installed && !installed.length ? 'other' : to;
+  for (const el of $('connect-panel').querySelectorAll('[data-step]')) el.hidden = el.dataset.step !== step;
+  $('other-back').hidden = !installed?.length;
+  if (['1', '2', '3'].includes(step)) call('extension', 'copy'); // whatever was copied meanwhile, the address is there for step 3
+  $('connect-panel').scrollTop = 0;
+}
+async function openExtensions(browser) {
+  connecting = browser;
+  for (const el of $('connect-panel').querySelectorAll('[data-say]')) el.textContent = BROWSER[browser][el.dataset.say];
+  await call('extension', 'page', browser);
+  go('1');
+}
+for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => go(b.dataset.go));
+$('reopen').addEventListener('click', () => { if (connecting) call('extension', 'page', connecting); });
+for (const id of ['setup-youtube', 'done-youtube']) $(id).addEventListener('click', () => call('open', 'youtube'));
+$('finish').addEventListener('click', () => { if (open === 'connect') toggle('connect'); });
+for (const b of document.querySelectorAll('.copy')) b.addEventListener('click', () => { call('extension', 'copy'); b.textContent = 'Copied'; });
+$('reveal').addEventListener('click', () => call('extension', 'show'));
+call('extension', 'browsers').then((list) => {
+  installed = list.filter((b) => Object.hasOwn(BROWSER, b));
+  $('pick-how').hidden = !installed.length;
+  $('browsers').replaceChildren(...installed.map((b) => {
+    const button = Object.assign(document.createElement('button'), { className: 'big', textContent: `Connect ${BROWSER[b].name}` });
+    button.addEventListener('click', () => openExtensions(b));
+    return button;
+  }));
+  if (open === 'connect') go('pick');
+});
 $('log').addEventListener('click', () => call('log'));
 async function set(patch) { known(await call('set', patch)); }
 function known(answer) {
   settings = { ...answer.settings, steps: settings?.steps };
   for (const b of $('after').children) b.setAttribute('aria-pressed', String(b.dataset.value === settings.after));
-  for (const id of ['copy', 'reveal']) $(id).hidden = !answer.folder;
+  for (const el of document.querySelectorAll('.needs-folder')) el.hidden = !answer.folder;
   const called = (keys) => keys.split('+').map((k) => KEYS[k] ?? k).join('+');
   for (const k of ['onTop', 'burnIn', 'inside']) $(k).checked = settings[k];
   for (const [action, name] of Object.entries(NAMES)) {
