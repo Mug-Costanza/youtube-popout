@@ -159,7 +159,7 @@ The recordings come from radio aporee on archive.org and are public domain or [C
 
 Most of the code and the text of this project, this page included, was written with [Claude](https://claude.com), an AI model made by Anthropic. The author decided what it should do, and tried it on Linux Mint and on Windows 10. The commits that Claude worked on name it as a co-author.
 
-The background recordings, the pictures on this page and YouTube itself are not made by AI. If something doesn't work or looks wrong, please open an issue.
+The background sounds are real recordings by the people named in `sounds/CREDITS.txt`, not made by AI.
 
 ## The other version
 
